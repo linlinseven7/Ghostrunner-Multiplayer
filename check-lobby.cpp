@@ -1,3 +1,4 @@
+// Ghostrunner Multiplayer
 #include "lobby.h"
 #include <cassert>
 #include <deque>

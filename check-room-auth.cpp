@@ -1,3 +1,4 @@
+// Ghostrunner Multiplayer
 #undef NDEBUG
 #define NOMINMAX
 #include "room-auth.h"

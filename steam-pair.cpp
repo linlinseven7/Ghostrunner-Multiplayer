@@ -1,3 +1,4 @@
+// Ghostrunner Multiplayer
 // Four-seat Steam lobby and continuous gameplay test. The game owns Steam initialization and callbacks.
 #define NOMINMAX
 #include <windows.h>

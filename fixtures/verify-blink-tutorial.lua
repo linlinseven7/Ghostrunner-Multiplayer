@@ -1,4 +1,4 @@
-
+-- Ghostrunner Multiplayer
 local createCombat = assert(loadfile(modulePath))()
 local campaignMap = "/Game/Levels/01_INDUSTRIAL/01_01/01_01_World"
 local killRunMap = "/Game/Levels/KILLRUN/KILLRUN_01/Killrun_01_World"

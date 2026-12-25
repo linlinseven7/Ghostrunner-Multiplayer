@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Exercise the same frame and reliable-event interface as the Steam seat lanes.
 local newRace = dofile(scriptRoot .. "killrun.lua")
 local route = "/Game/Levels/KILLRUN/KILLRUN_03/KILLRUN_03_WORLD"

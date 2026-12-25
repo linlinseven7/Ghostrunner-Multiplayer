@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Exercise the live gameplay entry point with two Trial3 clients in seats 1 and 3.
 local scripts = scriptRoot or "Steam-P2P-Round7/Scripts/"
 local roles = {[1]="host", [3]="3"}

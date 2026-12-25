@@ -1,3 +1,4 @@
+// Ghostrunner Multiplayer
 // An auxiliary socket is either a temporary end-to-end test or one leg of
 // a teammate forwarder. Once authorized, a live tunnel uses the same Link
 // state machine as a normal room connection, including room authentication.

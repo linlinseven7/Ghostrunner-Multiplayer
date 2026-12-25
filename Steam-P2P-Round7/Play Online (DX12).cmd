@@ -1,7 +1,7 @@
 @echo off
 setlocal DisableDelayedExpansion
 if not exist "%~dp0Run.ps1" (
-    echo Extract the entire Ghostrunner Co-op v1.0 package to a folder first.
+    echo Extract the entire Ghostrunner Multiplayer v1.0 package to a folder first.
     pause
     exit /b 1
 )

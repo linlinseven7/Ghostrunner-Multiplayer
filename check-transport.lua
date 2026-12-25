@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Adapt the Trial3 mock to the Steam entry point and the two one-way mailboxes.
 function startClient(client, env, role, controller, gameplay, advanceTime)
     local guest = role:match("peer$") ~= nil

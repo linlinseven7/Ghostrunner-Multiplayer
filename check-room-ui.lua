@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Run the lobby script with an in-memory Steam log, UE widget stubs and
 -- normal key callbacks. No game, pipe, Steam session or output files.
 local now, records, offset = 0, "", 0

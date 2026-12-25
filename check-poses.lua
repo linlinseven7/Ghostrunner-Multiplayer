@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Real-time playback must not rewind during bursts or keep an old delay across attempts.
 do
     local buffer = dofile(scriptRoot .. "snapshots.lua")(0.065)

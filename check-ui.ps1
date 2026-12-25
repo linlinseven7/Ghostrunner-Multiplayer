@@ -405,7 +405,7 @@ public static class CoopLauncherWindow {
         [regex]::Matches($display,'已保留原房间').Count -ne 2 -or [regex]::Matches($display,'多人联机已结束').Count -ne 2) {
         throw 'Room retention, failed recovery, wrong-password or role-switch handling failed'
     }
-    Write-Host "PowerShell $($PSVersionTable.PSVersion) Ghostrunner Co-op UMG launcher: both builds, Steam and copy arguments, CMD launch and drag/drop, lobby/host/join/self, seats 3/4, UMG preflight, legacy cleanup, session copy/cleanup, temporary/shared restore, split log, early exit, disconnect, duplicate/stale atomic selection, locked/full rejection and reopened room, host retention, owner transfer, failed recovery, rejoin PASS"
+    Write-Host "PowerShell $($PSVersionTable.PSVersion) Ghostrunner Multiplayer UMG launcher: both builds, Steam and copy arguments, CMD launch and drag/drop, lobby/host/join/self, seats 3/4, UMG preflight, legacy cleanup, session copy/cleanup, temporary/shared restore, split log, early exit, disconnect, duplicate/stale atomic selection, locked/full rejection and reopened room, host retention, owner transfer, failed recovery, rejoin PASS"
 } finally {
     [Console]::SetIn($reader)
     if ($job) { $job | Remove-Job -Force }

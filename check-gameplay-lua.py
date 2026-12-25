@@ -1,4 +1,4 @@
-"""Run the offline co-op Lua regressions without Steam, UE4 or a game process."""
+"""Run the offline Ghostrunner Multiplayer Lua regressions without Steam, UE4 or a game process."""
 import os
 from pathlib import Path
 

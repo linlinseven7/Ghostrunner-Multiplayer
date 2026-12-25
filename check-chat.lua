@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Exercise the same widget lifecycle on all seats, including a failed teardown during map travel.
 local now, failCreate, failRemove, failRender = 0, false, false, false
 local focus, diagnostics, overlay = nil, {}, nil

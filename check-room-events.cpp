@@ -1,3 +1,4 @@
+// Ghostrunner Multiplayer
 // Standalone executable. Exercise the same Lua exports and game-thread state
 // as SteamCheck.dll, substituting a capture function only at the P2P boundary.
 #undef NDEBUG

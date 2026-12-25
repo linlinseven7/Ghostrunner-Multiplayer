@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Reuse the existing Trial3 controller, actors and maps, with a 4-way transport.
 local roles={"host","join","3","4"}
 local clients={}

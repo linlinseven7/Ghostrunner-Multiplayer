@@ -144,7 +144,7 @@ function Get-PlayFiles($package) {
     $files = @{}
     foreach ($relative in Get-PlayPaths) {
         $file = Join-Path $package $relative
-        if (![IO.File]::Exists($file)) { throw "缺少文件 $file，请完整解压 Ghostrunner Co-op v1.0 玩家包。" }
+        if (![IO.File]::Exists($file)) { throw "缺少文件 $file，请完整解压 Ghostrunner Multiplayer v1.0 玩家包。" }
         $files[$relative] = $file
     }
     return $files
@@ -546,7 +546,7 @@ try {
     if (Get-Process -Name 'Ghostrunner-Win64-Shipping' -ErrorAction SilentlyContinue) {
         throw '检测到《幽灵行者》仍在运行。请退出游戏，等 Steam 显示“开始游戏”后重新运行脚本，由脚本启动游戏。'
     }
-    Write-Host "Ghostrunner Co-op v1.0  |  Steam Build $build  $root"
+    Write-Host "Ghostrunner Multiplayer v1.0  |  Steam Build $build  $root"
     if ($direct) { Write-Host '将使用本机 Steam 启动指定的游戏副本。' }
     if ($DX12) { Write-Host '已选择 DirectX 12 启动。' }
     foreach ($entry in Get-ChildItem -LiteralPath $bin -Filter '.GRCSteamCheck-*.pending' -Force) {

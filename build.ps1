@@ -1,4 +1,5 @@
-﻿param(
+﻿# Ghostrunner Multiplayer
+param(
     [Parameter(Mandatory = $true)][string]$SteamHeaders,
     [Parameter(Mandatory = $true)][string]$LoaderDir,
     [string]$Zig = 'zig'

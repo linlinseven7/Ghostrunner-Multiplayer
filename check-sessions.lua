@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Use the production gameplay loop with two mock players and immutable room options.
 host, peer = makeClient("lobby_host", 0), makeClient("lobby_peer", 400)
 fromHost, fromPeer = nil, nil

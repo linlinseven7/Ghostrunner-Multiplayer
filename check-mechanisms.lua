@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Run from pair7 with Lua 5.4. Exercise the public interface and native callback
 -- arguments, including streams with the same names from an abandoned world.
 local create = dofile("Steam-P2P-Round7/Scripts/mechanisms.lua")

@@ -1,4 +1,4 @@
-"""Build and verify a Ghostrunner Co-op player package from the development directory."""
+"""Build and verify a Ghostrunner Multiplayer player package from the development directory."""
 from argparse import ArgumentParser
 from hashlib import sha256
 from pathlib import Path

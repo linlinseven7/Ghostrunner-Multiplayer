@@ -1,3 +1,4 @@
+// Ghostrunner Multiplayer
 // Consume the actual Lua samples written by check-gameplay-lua.py.
 #include "gameplay.h"
 #include <cassert>

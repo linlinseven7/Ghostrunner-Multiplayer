@@ -1,4 +1,5 @@
-﻿param([string]$Package = (Join-Path $PSScriptRoot 'Steam-P2P-Round7'))
+﻿# Ghostrunner Multiplayer
+param([string]$Package = (Join-Path $PSScriptRoot 'Steam-P2P-Round7'))
 $ErrorActionPreference = 'Stop'
 $Package = (Get-Item -LiteralPath $Package).FullName
 $source = [IO.File]::ReadAllText((Join-Path $Package 'Run.ps1'))

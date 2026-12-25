@@ -1,3 +1,4 @@
+-- Ghostrunner Multiplayer
 -- Run with scriptRoot pointing at the package Scripts/ directory, including the final slash.
 local scripts = assert(scriptRoot)
 local root = assert(scripts:match("^(.*)Scripts/$"))
