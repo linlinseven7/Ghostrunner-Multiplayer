@@ -1,0 +1,39 @@
+﻿Ghostrunner Co-op v1.0
+项目代码许可及第三方说明
+
+项目原创代码
+SPDX-License-Identifier: GPL-3.0-only
+Copyright (C) 2026 Ghostrunner Co-op contributors
+本项目的原创代码按 GNU 通用公共许可证第 3 版发布，仅限该版本。
+完整条款与免责说明见根目录 LICENSE。对应版本的可读源码位于
+Ghostrunner-Coop-v1.0-Source.zip，和 Win64 玩家包一同提供。
+
+外部组件
+
+UE4SS / RE-UE4SS
+玩家包所用加载器包含 dwmapi.dll 与 ue4ss/UE4SS.dll。
+加载器版本记录为 4.0.0，构建标识 30afe5ff。
+原项目为 UE4SS-RE/RE-UE4SS，保留其 MIT License 及版权声明。
+Copyright (c) 2022 Narknon
+玩家包中见 loader/ue4ss/LICENSE，源码中见 Steam-P2P-Round7/loader/ue4ss/LICENSE。
+
+Steam 与 Ghostrunner
+本项目是社区制作的联机 Mod。游戏、商标及平台组件归各自权利人所有。
+运行时使用玩家本机安装的 Steam 及 Ghostrunner。
+开发者需自行准备 Steamworks SDK 头文件。构建和测试使用 Zig、Python、Lupa 和 Lua 5.4。
+
+动作和贴图
+
+Quaternius Universal Animation Libraries 1、2
+quaternius-tracks.lua、selected-sword-tracks.lua、slide-tracks.lua 的原始动作
+按文件内来源标注为 Quaternius，CC0 1.0。部分动作经 Mesh2Motion 处理。
+delta-tracks.lua 复用上述数据。delta-locomotion.lua 使用 UAL 1 的蹲伏首帧，
+animation.lua 使用 Quaternius 的手臂恢复姿态。
+parkour-tracks.lua 为本项目程序生成的跑酷关键帧。
+
+Ui/ 和 Hud/
+含 HUD 交接包的名牌、聊天及通知贴图，项目生成的队伍图标和大厅界面贴图。
+本项目的代码许可仅覆盖原创代码。图像、动作数据和第三方组件的使用依其各自授权。
+项目未对这些素材另行授予 GPL 许可。
+
+开发、测试及发布整理使用 OpenAI Codex 辅助。

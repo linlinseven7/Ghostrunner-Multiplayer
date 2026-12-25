@@ -1,0 +1,6 @@
+# Keep launcher bytes, encoding and runtime resources identical across checkouts.
+Steam-P2P-Round7/** -text
+*.png binary
+*.ps1 -text
+*.txt -text
+LICENSE -text

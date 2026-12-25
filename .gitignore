@@ -1,0 +1,16 @@
+/dist/
+/obj*/
+*.dll
+*.lib
+*.pdb
+*.exe
+*.zip
+*.log
+*.dmp
+*.sav
+*.pak
+*.pyc
+__pycache__/
+.env
+/poses-*.txt
+/SteamworksSDK*/
