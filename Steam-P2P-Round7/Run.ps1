@@ -11,6 +11,9 @@ $probeRoot = Join-Path $env:LOCALAPPDATA 'GhostrunnerCoop\SteamProbe'
 $module = 'ue4ss\Mods\GRCSteamCheck'
 $loaderFiles = 'ue4ss\UE4SS.dll', 'ue4ss\UE4SS-settings.ini', 'ue4ss\LICENSE', 'dwmapi.dll'
 $moduleFiles = "$module\Scripts\main.lua", "$module\enabled.txt"
+$multiplayerVersion = [version]'1.1'
+$githubDownload = 'https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/latest'
+$cloudDownload = 'https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd'
 
 function Get-LauncherPathFile {
     Join-Path $env:LOCALAPPDATA 'GhostrunnerCoop\Launcher\game-path.txt'
@@ -144,7 +147,7 @@ function Get-PlayFiles($package) {
     $files = @{}
     foreach ($relative in Get-PlayPaths) {
         $file = Join-Path $package $relative
-        if (![IO.File]::Exists($file)) { throw "缺少文件 $file，请完整解压 Ghostrunner Multiplayer v1.0 玩家包。" }
+        if (![IO.File]::Exists($file)) { throw "缺少文件 $file，请完整解压 Ghostrunner Multiplayer v$multiplayerVersion 玩家包。" }
         $files[$relative] = $file
     }
     return $files
@@ -341,6 +344,138 @@ function Show-LauncherError {
     if ($script:launcherHidden) {
         [void][CoopLauncherWindow]::ShowWindow($script:launcherWindow, 5)
         $script:launcherHidden = $false
+    }
+}
+
+function New-UpdateHandler([switch]$Fallback) {
+    Add-Type -AssemblyName System.Net.Http
+    # TLS 回调在工作线程上执行，使用 C# 委托。仅主源固定整张证书，备用源使用系统验证。
+    if (!$Fallback -and !('CoopUpdateCertificate' -as [type])) {
+        $refs = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'System.dll', 'System.Net.Http.dll' }
+        Add-Type -ReferencedAssemblies $refs -TypeDefinition @'
+using System;
+using System.Net.Http;
+using System.Net.Security;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+public static class CoopUpdateCertificate {
+    public const string Url = "https://8.138.11.201/ghostrunner/latest.json";
+    public static readonly Func<HttpRequestMessage, X509Certificate2, X509Chain, SslPolicyErrors, bool> Validate =
+        (request, cert, chain, errors) => {
+            if (request == null || request.RequestUri == null || request.RequestUri.AbsoluteUri != Url || cert == null) return false;
+            using (var sha = SHA256.Create()) {
+                return BitConverter.ToString(sha.ComputeHash(cert.RawData)).Replace("-", "") ==
+                    "DD3D0B31528D1A0AB57B8C3AC30A9E06566556F0C98439503099D8C5E96FD388";
+            }
+        };
+}
+'@
+    }
+    $handler = [Net.Http.HttpClientHandler]::new()
+    $handler.AllowAutoRedirect = $false
+    $handler.UseCookies = $false
+    if (!$Fallback) { $handler.ServerCertificateCustomValidationCallback = [CoopUpdateCertificate]::Validate }
+    return $handler
+}
+
+function Get-UpdateBytes([switch]$Fallback) {
+    $handler = New-UpdateHandler -Fallback:$Fallback
+    if ($Fallback) { $url = 'https://raw.githubusercontent.com/linlinseven7/Ghostrunner-Multiplayer/main/latest.json' }
+    else { $url = [CoopUpdateCertificate]::Url }
+    $client = [Net.Http.HttpClient]::new($handler)
+    try {
+        $client.Timeout = [TimeSpan]::FromSeconds(3)
+        $client.MaxResponseContentBufferSize = 16384
+        $client.DefaultRequestHeaders.CacheControl = [Net.Http.Headers.CacheControlHeaderValue]::Parse('no-cache')
+        $response = $client.GetAsync($url).GetAwaiter().GetResult()
+        try {
+            if ([int]$response.StatusCode -ne 200) { throw "HTTP $([int]$response.StatusCode)" }
+            return ,$response.Content.ReadAsByteArrayAsync().GetAwaiter().GetResult()
+        } finally { $response.Dispose() }
+    } finally { $client.Dispose() }
+}
+
+function ConvertFrom-UpdateManifest([byte[]]$bytes) {
+    if (!$bytes.Length -or $bytes.Length -gt 16384) { throw '更新清单大小无效。' }
+    # .NET JSON 读取器允许尾逗号和末尾 NUL。检查标点时跳过引号内的内容。
+    $utf8 = [Text.UTF8Encoding]::new($false, $true)
+    $structure = $utf8.GetString($bytes) -creplace '"(?:[^"\\]|\\.)*"', '""'
+    if ($structure -cmatch '\x00|,\s*[\]}]') { throw '更新清单格式无效。' }
+    # PowerShell 5.1 的 ConvertFrom-Json 会合并重名字段。用 .NET JSON 读取器保留字段和类型。
+    Add-Type -AssemblyName System.Runtime.Serialization
+    $reader = [Runtime.Serialization.Json.JsonReaderWriterFactory]::CreateJsonReader(
+        $bytes, 0, $bytes.Length, $utf8, [Xml.XmlDictionaryReaderQuotas]::new(), $null)
+    $document = [Xml.XmlDocument]::new()
+    try { $document.Load($reader) } finally { $reader.Dispose() }
+    $root = $document.DocumentElement
+    $values = @{}
+    foreach ($key in 'latest_version', 'minimum_version', 'github_url', 'cloud_url') {
+        $nodes = $root.SelectNodes($key)
+        if ($nodes.Count -ne 1 -or $nodes[0].GetAttribute('type') -cne 'string') { throw "更新清单字段无效 $key" }
+        $values[$key] = $nodes[0].InnerText
+    }
+    if (!$values.github_url.Equals($githubDownload) -or !$values.cloud_url.Equals($cloudDownload)) {
+        throw '更新地址无效。'
+    }
+    $format = '\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\z'
+    if ($values.latest_version -cnotmatch $format -or $values.minimum_version -cnotmatch $format) { throw '更新版本号无效。' }
+    $latest = [version]$values.latest_version
+    $minimum = [version]$values.minimum_version
+    if ($minimum -gt $latest) { throw '最低版本高于最新版本。' }
+
+    $changes = $root.SelectNodes('changelog')
+    if ($changes.Count -ne 1 -or $changes[0].GetAttribute('type') -cne 'array' -or
+        $changes[0].ChildNodes.Count -notin 1,2,3) { throw '更新说明应为一至三条。' }
+    # 每条最多 32 个 Unicode 码点。代理对按一个字计，拒绝控制符和换行。
+    $linePattern = '\A(?:[^\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]|[\uD800-\uDBFF][\uDC00-\uDFFF]){1,32}\z'
+    $notes = foreach ($item in $changes[0].ChildNodes) {
+        if ($item.GetAttribute('type') -cne 'string' -or [string]::IsNullOrWhiteSpace($item.InnerText) -or
+            $item.InnerText -cmatch '\A | \z' -or $item.InnerText -cnotmatch $linePattern) {
+            throw '每条更新说明须为一至三十二个字，不能包含控制字符或首尾空格。'
+        }
+        $item.InnerText
+    }
+    return [pscustomobject]@{ Latest = $latest; Minimum = $minimum; Changelog = @($notes) }
+}
+
+function Read-UpdateChoice($menu, $choices) {
+    do {
+        Write-Host "$menu    [0] 退出"
+        $line = [Console]::ReadLine()
+        if ($null -eq $line) { return '0' }
+        $choice = $line.Trim()
+    } while ($choice -ne '0' -and $choice -notin $choices)
+    return $choice
+}
+
+function Confirm-MultiplayerVersion {
+    Write-Host "当前版本 v$multiplayerVersion"
+    while ($true) {
+        Write-Host '正在检查联机包更新。'
+        try {
+            # 仅请求失败时尝试备用源。收到的清单必须独立通过校验。
+            try { $bytes = Get-UpdateBytes } catch { $bytes = Get-UpdateBytes -Fallback }
+            $manifest = ConvertFrom-UpdateManifest $bytes
+            break
+        } catch {
+            Write-Verbose $_.Exception.Message
+            Write-Host '版本检查失败，暂时无法启动联机。' -ForegroundColor Yellow
+            if ((Read-UpdateChoice '[R] 重试' 'R') -eq '0') { return $false }
+        }
+    }
+
+    Write-Host "最新版本 v$($manifest.Latest)"
+    if ($multiplayerVersion -ge $manifest.Minimum) { return $true }
+
+    Write-Host "联机需要 v$($manifest.Minimum) 或更高版本。请下载并解压新版联机包，从新目录启动。" -ForegroundColor Yellow
+    Write-Host '更新说明'
+    foreach ($note in $manifest.Changelog) { Write-Host "  - $note" }
+    while ($true) {
+        $choice = Read-UpdateChoice '[1] GitHub 下载    [2] 123 云盘下载' @('1', '2')
+        if ($choice -eq '0') { return $false }
+        $url = if ($choice -eq '1') { $githubDownload } else { $cloudDownload }
+        try { Start-Process -FilePath $url -ErrorAction Stop }
+        catch { Write-Host "无法打开浏览器，请复制链接到浏览器中打开 $url" -ForegroundColor Yellow }
     }
 }
 
@@ -546,7 +681,7 @@ try {
     if (Get-Process -Name 'Ghostrunner-Win64-Shipping' -ErrorAction SilentlyContinue) {
         throw '检测到《幽灵行者》仍在运行。请退出游戏，等 Steam 显示“开始游戏”后重新运行脚本，由脚本启动游戏。'
     }
-    Write-Host "Ghostrunner Multiplayer v1.0  |  Steam Build $build  $root"
+    Write-Host "Ghostrunner Multiplayer v$multiplayerVersion  |  Steam Build $build  $root"
     if ($direct) { Write-Host '将使用本机 Steam 启动指定的游戏副本。' }
     if ($DX12) { Write-Host '已选择 DirectX 12 启动。' }
     foreach ($entry in Get-ChildItem -LiteralPath $bin -Filter '.GRCSteamCheck-*.pending' -Force) {
@@ -566,6 +701,7 @@ try {
     if ($mode -eq 'temporary') { Write-Host '将临时安装加载器和联机模块。' }
     else { Write-Host '已校验现有加载器，将仅添加联机模块。' }
     if ($CheckOnly) { Write-Host "预检通过  $Role"; return }
+    if (!(Confirm-MultiplayerVersion)) { return }
 
     if ($direct) {
         $client = Get-ItemProperty -LiteralPath 'HKCU:\Software\Valve\Steam\ActiveProcess' -ErrorAction SilentlyContinue
@@ -574,6 +710,9 @@ try {
         }
     }
     Write-Host '请保持 Steam 登录、游戏关闭。脚本会自动启动游戏。'
+    if ((Get-GameBuild (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash) -ne $build) {
+        throw '检查更新期间游戏版本已变化，请重新运行启动脚本。'
+    }
     $request = Get-Request $build
     if (Get-Process -Name 'Ghostrunner-Win64-Shipping' -ErrorAction SilentlyContinue) {
         throw '预检后《幽灵行者》已启动。请退出游戏，等 Steam 显示“开始游戏”后重新运行脚本，由脚本启动游戏。'

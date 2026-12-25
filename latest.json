@@ -1,0 +1,11 @@
+{
+  "latest_version": "1.1",
+  "minimum_version": "1.1",
+  "github_url": "https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/latest",
+  "cloud_url": "https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd",
+  "changelog": [
+    "新增联机前版本检查和更新提示。",
+    "支持从 GitHub 或 123 云盘下载更新。",
+    "隔离旧版联机包，保留两种游戏版本跨版联机。"
+  ]
+}

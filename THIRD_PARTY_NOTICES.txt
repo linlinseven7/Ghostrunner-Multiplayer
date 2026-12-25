@@ -1,4 +1,4 @@
-﻿Ghostrunner Multiplayer v1.0
+﻿Ghostrunner Multiplayer v1.1
 项目代码许可及第三方说明
 
 项目原创代码
@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-3.0-only
 Copyright (C) 2026 Ghostrunner Multiplayer contributors
 本项目的原创代码按 GNU 通用公共许可证第 3 版发布，仅限该版本。
 完整条款与免责说明见根目录 LICENSE。对应版本的可读源码位于
-Ghostrunner-Multiplayer-v1.0-Source.zip，和 Win64 玩家包一同提供。
+Ghostrunner-Multiplayer-v1.1-Source.zip，和 Win64 玩家包一同提供。
 
 外部组件
 

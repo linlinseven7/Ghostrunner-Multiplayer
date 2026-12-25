@@ -9,7 +9,7 @@
 namespace trial {
 constexpr int slots = 4;
 constexpr int maxRooms = 50;
-constexpr char protocol[] = "GRC-Play-8-9002517-R5";
+constexpr char protocol[] = "GRC-Multiplayer-1.1";
 using Id = std::uint64_t;
 
 struct Room {
@@ -169,7 +169,7 @@ struct Message {
     Kind kind;
     Id lobby, sender, stamp;
 };
-constexpr std::uint32_t signature = 0x41435247; // GRCA, also reject old direct connections.
+constexpr std::uint32_t signature = 0x42435247; // GRCB, also reject old direct connections.
 static_assert(sizeof(Message) == 32);
 
 // Each connection has an independent ordered reliable stream. The two clocks need not agree.

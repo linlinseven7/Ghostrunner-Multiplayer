@@ -191,8 +191,10 @@ void packetFlow() {
 }
 
 void validation() {
-    assert(std::string_view(protocol) == "GRC-Play-8-9002517-R5");
+    assert(std::string_view(protocol) == "GRC-Multiplayer-1.1");
     Handshake handshake{101};
+    assert(!handshake.receive({0x41435247, Ping, testRoom, guestId, 202}, testRoom, guestId, 300,
+                              [](Kind, Id) { assert(false); return false; }));
     assert(!handshake.receive({0x33435247, Ping, testRoom, guestId, 202}, testRoom, guestId, 300,
                               [](Kind, Id) { assert(false); return false; }));
     assert(!handshake.receive({0x38435247, Ping, testRoom, guestId, 202}, testRoom, guestId, 300,
