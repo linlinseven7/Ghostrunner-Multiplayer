@@ -6,9 +6,13 @@
 
 所有人都用同一个 v1.1 联机包，启动器自动识别游戏版本。进入房间后，请选择相同模式和关卡。
 
+## UGC 兼容测试版 v1.1-ugc.1
+
+感谢 [LongKe926](https://github.com/LongKe926) 在 [PR #1](https://github.com/linlinseven7/Ghostrunner-Multiplayer/pull/1) 提供启动器适配。先安装 [GhostrunnerUGC v1.2.2](https://github.com/LongKe926/Ghostrunner-UGC/releases/tag/v1.2.2)，公开版用 `Laster Patch`，killrun 用 `Old Patch`。本包支持联机大厅与 UGC 共存，自制地图多人同步尚待验证。优先使用 DX11。
+
 ## 下载与启动
 
-1. 在 **Releases → v1.1** 下载 `Ghostrunner-Multiplayer-v1.1-Win64.zip`，每位玩家完整解压到独立目录。
+1. 在 **Releases → v1.1-ugc.1** 下载 `Ghostrunner-Multiplayer-v1.1-UGC.1-Win64.zip`，每位玩家完整解压到独立目录。
 2. 房主和队友都先登录 Steam，退出游戏后双击 `Play Online.cmd`。需要 DirectX 12 时用 `Play Online (DX12).cmd`。
 3. 在主菜单点「联机大厅」。房主创建房间并分享房间号，队友查找后点「加入房间」。连接后点「去选关」。
 
@@ -19,6 +23,8 @@ Steam App ID 为 1139900。跟随需要本地存档已解锁目标关卡。退�
 [用户使用方法](用户使用方法.txt) 包含房间权限、传送条件、线路测试、异常恢复和日志位置。恢复默认值后若立即绑定到冲突按键，预览可能回到先前键位。请先应用默认值，再重新绑定并保存。
 
 ## 联机版本检查
+
+启动器检查 v1.1 联机协议版本。下方两个更新入口指向标准版，UGC 玩家请在 [发布列表](https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases) 选择对应版本的 UGC Edition。
 
 从 [GitHub 发布页](https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/latest) 或 [123 云盘](https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd) 下载最新的 Win64 包。v1.0 玩家需要手动更新一次。v1.1 与 v1.0 使用不同的联机协议，组队前请全员升级。
 
@@ -40,7 +46,7 @@ Steam App ID 为 1139900。跟随需要本地存档已解锁目标关卡。退�
 
 ## 源码构建
 
-本仓库和 `Ghostrunner-Multiplayer-v1.1-Source.zip` 提供可编辑源码。原生通信模块的入口是 `steam-pair.cpp`，Lua 逻辑、启动器和运行时资源在 `Steam-P2P-Round7/`。目录名沿用工程布局。源码保留旧入口 `Host.cmd` 和 `Join.cmd` 供兼容性测试。玩家通过大厅创建或加入房间。
+本仓库和 `Ghostrunner-Multiplayer-v1.1-UGC.1-Source.zip` 提供可编辑源码。原生通信模块的入口是 `steam-pair.cpp`，Lua 逻辑、启动器和运行时资源在 `Steam-P2P-Round7/`。目录名沿用工程布局。源码保留旧入口 `Host.cmd` 和 `Join.cmd` 供兼容性测试。玩家通过大厅创建或加入房间。
 
 在 Windows x64 上准备以下依赖。
 
@@ -53,7 +59,7 @@ Steam App ID 为 1139900。跟随需要本地存档已解锁目标关卡。退�
 
 ```powershell
 $headers = 'D:\SDK\Steamworks\public\steam'
-$loader = 'D:\Downloads\Ghostrunner-Multiplayer-v1.1-Win64\loader'
+$loader = 'D:\Downloads\Ghostrunner-Multiplayer-v1.1-UGC.1-Win64\loader'
 python -m pip install lupa==2.8
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -SteamHeaders $headers -LoaderDir $loader
 ```
@@ -88,6 +94,6 @@ Get-ChildItem -File -Filter 'check-*.cpp' | ForEach-Object {
 
 ## 许可
 
-原创代码使用 **GPL-3.0-only**，仅适用 GNU GPL 第 3 版。与 Win64 包对应的源码附件为 `Ghostrunner-Multiplayer-v1.1-Source.zip`。
+原创代码使用 **GPL-3.0-only**，仅适用 GNU GPL 第 3 版。与 Win64 包对应的源码附件为 `Ghostrunner-Multiplayer-v1.1-UGC.1-Source.zip`。
 
 [许可全文](LICENSE) · [第三方组件与素材说明](THIRD_PARTY_NOTICES.txt) · [UE4SS 许可证](Steam-P2P-Round7/loader/ue4ss/LICENSE)

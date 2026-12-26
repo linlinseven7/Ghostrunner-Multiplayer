@@ -86,11 +86,12 @@ function Get-GamePath([string]$relative) {
 }
 
 function Get-LoaderMode {
-    $script:loaderFlavor = $null
     foreach ($relative in 'UE4SS.dll', 'UE4SS-settings.ini', 'Mods', 'xinput1_3.dll', $module) {
         if (Test-Path -LiteralPath (Get-GamePath $relative)) { throw "已存在其他组件，请保留并检查：$relative" }
     }
-    if (!(Test-Path -LiteralPath (Get-GamePath 'dwmapi.dll'))) {
+    $proxy = Get-GamePath 'dwmapi.dll'
+    if (!(Test-Path -LiteralPath $proxy -PathType Leaf)) {
+        if (Test-Path -LiteralPath $proxy) { throw "现有加载器与联机包不一致，已停止。请检查 $proxy" }
         $loaderDir = Get-GamePath 'ue4ss'
         if (!(Test-Path -LiteralPath $loaderDir)) { return 'temporary' }
         # 崩溃后恢复会保留转储文件。仅允许空目录或普通崩溃转储，其他内容仍需完整校验。
@@ -101,8 +102,9 @@ function Get-LoaderMode {
             } | Select-Object -First 1
             if (!$other) { return 'temporary' }
         }
+        throw "现有加载器与联机包不一致，已停止。请检查 $proxy"
     }
-    $proxyHash = (Get-FileHash -LiteralPath (Get-GamePath 'dwmapi.dll')).Hash
+    $proxyHash = (Get-FileHash -LiteralPath $proxy).Hash
     if ($proxyHash -eq $preinstalledLoaderHashes['dwmapi.dll']) {
         foreach ($relative in 'ue4ss\UE4SS.dll', 'ue4ss\UE4SS-settings.ini') {
             $file = Get-GamePath $relative
@@ -110,23 +112,19 @@ function Get-LoaderMode {
                 throw "现有 UE4SS 与已知兼容版本不一致，已停止。请检查 $file"
             }
         }
-        $script:loaderFlavor = 'preinstalled'
-    } else {
-        foreach ($relative in $bundledRuntimeFiles) {
-            $file = Get-GamePath $relative
-            if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file).Hash -ne $hashes[$relative]) {
-                throw "现有加载器与联机包不一致，已停止。请检查 $file"
-            }
-        }
-        $license = Get-GamePath 'ue4ss\LICENSE'
-        if (Test-Path -LiteralPath $license) {
-            if (!(Test-Path -LiteralPath $license -PathType Leaf) -or (Get-FileHash -LiteralPath $license).Hash -ne $hashes['ue4ss\LICENSE']) {
-                throw "现有加载器与联机包不一致，已停止。请检查 $license"
-            }
-        }
-        $script:loaderFlavor = 'bundled'
+        return 'takeover'
     }
-    if ($script:loaderFlavor -eq 'preinstalled') { return 'takeover' }
+    foreach ($relative in $bundledRuntimeFiles) {
+        $file = Get-GamePath $relative
+        if (!(Test-Path -LiteralPath $file -PathType Leaf) -or (Get-FileHash -LiteralPath $file).Hash -ne $hashes[$relative]) {
+            throw "现有加载器与联机包不一致，已停止。请检查 $file"
+        }
+    }
+    $license = Get-GamePath 'ue4ss\LICENSE'
+    if ((Test-Path -LiteralPath $license) -and
+        (!(Test-Path -LiteralPath $license -PathType Leaf) -or (Get-FileHash -LiteralPath $license).Hash -ne $hashes['ue4ss\LICENSE'])) {
+        throw "现有加载器与联机包不一致，已停止。请检查 $license"
+    }
     if (!(Test-Path -LiteralPath (Get-GamePath 'ue4ss\Mods') -PathType Container)) { return 'newMods' }
     return 'shared'
 }
@@ -221,6 +219,23 @@ function Remove-PlayFiles($folder, $round = 7) {
     }
 }
 
+# 在目标目录校验临时副本后再替换，避免写到一半的 DLL 被当成第三方修改。
+function Set-LoaderFile($source, $target, $expectedHash, $currentHash) {
+    $staged = $target + '.' + [guid]::NewGuid().ToString('N') + '.tmp'
+    try {
+        [IO.File]::Copy($source, $staged, $false)
+        if ((Get-FileHash -LiteralPath $staged).Hash -ne $expectedHash) { throw "加载器副本校验失败：$source" }
+        if ($null -eq $currentHash) {
+            [IO.File]::Move($staged, $target)
+        } else {
+            if ((Get-FileHash -LiteralPath $target).Hash -ne $currentHash) { throw "加载器已变化，已保留：$target" }
+            [IO.File]::Replace($staged, $target, [NullString]::Value)
+        }
+    } finally {
+        if ([IO.File]::Exists($staged)) { [IO.File]::Delete($staged) }
+    }
+}
+
 function Install-Probe($mode, $token, $folder) {
     $template = [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'main.lua'))
     if (!$template.Contains('@PROBE_TOKEN@')) { throw 'Invalid Steam check script.' }
@@ -233,8 +248,11 @@ function Install-Probe($mode, $token, $folder) {
         # 备份会被包内新版 UE4SS 覆盖或写入的原文件；Mods 内容和 mods.txt 不在此列。
         foreach ($relative in @($loaderFiles) + 'ue4ss\UE4SS.log') {
             $source = Get-GamePath $relative
-            if ([IO.File]::Exists($source)) {
-                $originalHash = (Get-FileHash -LiteralPath $source).Hash
+            $originalHash = if ([IO.File]::Exists($source)) { (Get-FileHash -LiteralPath $source).Hash }
+            if ($preinstalledLoaderHashes.ContainsKey($relative) -and $originalHash -ne $preinstalledLoaderHashes[$relative]) {
+                throw "预装加载器已变化，已停止。请检查 $source"
+            }
+            if ($null -ne $originalHash) {
                 $backup = Join-Path $folder "loader-backup\$relative"
                 [void][IO.Directory]::CreateDirectory((Split-Path -Parent $backup))
                 [IO.File]::Copy($source, $backup, $false)
@@ -252,52 +270,74 @@ function Install-Probe($mode, $token, $folder) {
         $record.takeover = $takeover
     }
     [IO.File]::WriteAllText((Join-Path $folder 'install.json'), ($record | ConvertTo-Json -Depth 5))
-    New-EmptyFile (Get-GamePath ".GRCSteamCheck-$token.pending")
-    [void][IO.Directory]::CreateDirectory((Get-GamePath "$module\Scripts"))
-    $stream = [IO.File]::Open((Get-GamePath $moduleFiles[0]), [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
+    $marker = ".GRCSteamCheck-$token.pending"
+    New-EmptyFile (Get-GamePath $marker)
+    # 在同一卷写完再移入模块目录，中断时仅留下本次会话的临时文件。
+    $staged = Get-GamePath "$marker.tmp"
+    $stream = [IO.File]::Open($staged, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write)
     try { $stream.Write($payload, 0, $payload.Length) } finally { $stream.Dispose() }
+    [void][IO.Directory]::CreateDirectory((Get-GamePath "$module\Scripts"))
+    [IO.File]::Move($staged, (Get-GamePath $moduleFiles[0]))
     New-EmptyFile (Get-GamePath $moduleFiles[1])
     if ($mode -eq 'temporary' -or $mode -eq 'takeover') {
         foreach ($relative in $loaderFiles) {
-            [IO.File]::Copy((Join-Path $PSScriptRoot "loader\$relative"), (Get-GamePath $relative), ($mode -eq 'takeover'))
+            $source = Join-Path $PSScriptRoot "loader\$relative"
+            $target = Get-GamePath $relative
+            if ($mode -eq 'takeover') {
+                Set-LoaderFile $source $target $hashes[$relative] $takeover[$relative]
+            } else {
+                [IO.File]::Copy($source, $target, $false)
+            }
         }
     }
 }
 
-function Restore-TakeoverLoader($record, $folder) {
+function Restore-TakeoverLoader($record, $folder, $marker) {
     if ($null -eq $record.takeover) { throw "恢复记录缺少原加载器备份信息：$folder" }
     $logRelative = 'ue4ss\UE4SS.log'
-    $takeover = @{}
-    foreach ($relative in @($loaderFiles) + $logRelative) {
-        $property = $record.takeover.PSObject.Properties[$relative]
-        if (!$property) { throw "恢复记录缺少原加载器信息：$relative" }
-        if ($null -ne $property.Value) {
-            $backup = Join-Path $folder "loader-backup\$relative"
-            if (!(Test-Path -LiteralPath $backup -PathType Leaf) -or (Get-FileHash -LiteralPath $backup).Hash -ne [string]$property.Value) {
-                throw "原加载器备份缺失或已变化，暂未恢复，请保留：$folder"
+    $backupRoot = Join-Path $folder 'loader-backup'
+    $backupSubdir = Join-Path $backupRoot 'ue4ss'
+    foreach ($dir in $folder, $backupRoot, $backupSubdir) {
+        if ([IO.Directory]::Exists($dir) -and ([IO.File]::GetAttributes($dir) -band [IO.FileAttributes]::ReparsePoint)) {
+            throw "已保留重解析目录 $dir"
+        }
+    }
+
+    # 先检查整组文件。接受已完成恢复的文件，遇到其他程序的修改则保留现场。
+    $current = @{}
+    $backups = @()
+    foreach ($relative in @($loaderFiles) + $logRelative + $moduleFiles) {
+        $target = Get-GamePath $relative
+        $current[$relative] = if ([IO.File]::Exists($target)) { (Get-FileHash -LiteralPath $target).Hash }
+        if ($relative -notin $moduleFiles) {
+            $property = $record.takeover.PSObject.Properties[$relative]
+            if (!$property) { throw "恢复记录缺少原加载器信息：$relative" }
+            if ($null -ne $property.Value) {
+                $backup = Join-Path $backupRoot $relative
+                if ([IO.File]::Exists($backup)) {
+                    if (([IO.File]::GetAttributes($backup) -band [IO.FileAttributes]::ReparsePoint) -or
+                        (Get-FileHash -LiteralPath $backup).Hash -ne $property.Value) {
+                        throw "原加载器备份已变化，暂未恢复，请保留：$folder"
+                    }
+                    $backups += $backup
+                } elseif ($current[$relative] -ne $property.Value) {
+                    throw "原加载器备份缺失，暂未恢复，请保留：$folder"
+                }
+                if ($current[$relative] -eq $property.Value) { continue }
             }
         }
-        $takeover[$relative] = $property.Value
-    }
-    $leftovers = @()
-    foreach ($relative in $moduleFiles) {
-        $path = Get-GamePath $relative
-        if ([IO.File]::Exists($path)) {
-            if ((Get-FileHash -LiteralPath $path).Hash -eq $record.hashes.$relative) { [IO.File]::Delete($path) }
-            else { $leftovers += "联机模块文件已变化，已保留：$path" }
+        if ($relative -ne $logRelative -and $null -ne $current[$relative] -and $current[$relative] -ne $record.hashes.$relative) {
+            throw "文件已变化，保留备份并暂停恢复：$target"
         }
     }
-    foreach ($relative in @($loaderFiles) + $logRelative) {
+    foreach ($relative in @($moduleFiles) + $loaderFiles + $logRelative) {
         $target = Get-GamePath $relative
-        $originalHash = $takeover[$relative]
-        if ($null -ne $originalHash) {
-            $backup = Join-Path $folder "loader-backup\$relative"
-            [IO.File]::Copy($backup, $target, $true)
-            if ((Get-FileHash -LiteralPath $target).Hash -ne [string]$originalHash) { throw "恢复原加载器后校验失败：$target" }
-        } elseif ([IO.File]::Exists($target)) {
-            if ($relative -eq $logRelative) { [IO.File]::Delete($target) }
-            elseif ((Get-FileHash -LiteralPath $target).Hash -eq $record.hashes.$relative) { [IO.File]::Delete($target) }
-            else { $leftovers += "接管时新增的文件已变化，已保留：$target" }
+        $originalHash = $record.takeover.$relative
+        if ($current[$relative] -eq $originalHash) { continue }
+        if ($null -eq $originalHash) {
+            [IO.File]::Delete($target)
+        } else {
+            Set-LoaderFile (Join-Path $backupRoot $relative) $target $originalHash $current[$relative]
         }
     }
     $dirs = @("$module\Scripts", $module)
@@ -309,12 +349,19 @@ function Restore-TakeoverLoader($record, $folder) {
             [IO.Directory]::Delete($path, $false)
         }
     }
-    if ($leftovers.Count -eq 0) {
-        $backupRoot = Join-Path $folder 'loader-backup'
-        if ([IO.Directory]::Exists($backupRoot)) { [IO.Directory]::Delete($backupRoot, $true) }
-    }
     if ($record.round -eq 7) { Remove-PlayFiles $folder $record.round }
-    foreach ($message in $leftovers) { Write-Warning $message }
+    # 标记存在时必须能重试。提交恢复后仅清理已核对的备份，保留额外文件。
+    [IO.File]::Delete((Get-GamePath $marker))
+    try {
+        foreach ($backup in $backups) { [IO.File]::Delete($backup) }
+        foreach ($dir in $backupSubdir, $backupRoot) {
+            if ([IO.Directory]::Exists($dir) -and ![IO.Directory]::GetFileSystemEntries($dir).Length) {
+                [IO.Directory]::Delete($dir, $false)
+            }
+        }
+    } catch {
+        Write-Warning "加载器已恢复，部分备份留在 $backupRoot。$($_.Exception.Message)"
+    }
     Write-Host '已恢复原有 UE4SS 加载器并清理联机模块。'
 }
 
@@ -330,9 +377,9 @@ function Restore-Probe($marker) {
         if (++$retries -gt 20) { throw '请退出游戏后再次运行，以恢复临时组件。' }
         Start-Sleep -Milliseconds 100
     }
+    [IO.File]::Delete((Get-GamePath "$marker.tmp"))
     if ($record.mode -eq 'takeover') {
-        Restore-TakeoverLoader $record (Split-Path -Parent $file)
-        [IO.File]::Delete((Get-GamePath $marker))
+        Restore-TakeoverLoader $record (Split-Path -Parent $file) $marker
         return
     }
     $files = @($moduleFiles)
@@ -790,7 +837,7 @@ try {
     if (Get-Process -Name 'Ghostrunner-Win64-Shipping' -ErrorAction SilentlyContinue) {
         throw '检测到《幽灵行者》仍在运行。请退出游戏，等 Steam 显示“开始游戏”后重新运行脚本，由脚本启动游戏。'
     }
-    Write-Host "Ghostrunner Multiplayer v$multiplayerVersion  |  Steam Build $build  $root"
+    Write-Host "Ghostrunner Multiplayer v$multiplayerVersion UGC Edition  |  Steam Build $build  $root"
     if ($direct) { Write-Host '将使用本机 Steam 启动指定的游戏副本。' }
     if ($DX12) { Write-Host '已选择 DirectX 12 启动。' }
     foreach ($entry in Get-ChildItem -LiteralPath $bin -Filter '.GRCSteamCheck-*.pending' -Force) {
@@ -807,7 +854,6 @@ try {
     $hashes[$moduleFiles[1]] = 'E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855'
     $playFiles = Get-PlayFiles $PSScriptRoot
     $mode = Get-LoaderMode
-    $loaderFlavor = $script:loaderFlavor
     if ($mode -eq 'temporary') { Write-Host '将临时安装加载器和联机模块。' }
     elseif ($mode -eq 'takeover') { Write-Host '检测到预装旧版 UE4SS；联机期间将临时使用包内新版加载器，保留其他 Mod，退出后恢复原加载器。' }
     else { Write-Host '已校验现有加载器，将仅添加联机模块。' }
@@ -828,7 +874,7 @@ try {
     if (Get-Process -Name 'Ghostrunner-Win64-Shipping' -ErrorAction SilentlyContinue) {
         throw '预检后《幽灵行者》已启动。请退出游戏，等 Steam 显示“开始游戏”后重新运行脚本，由脚本启动游戏。'
     }
-    if ((Get-LoaderMode) -ne $mode -or $script:loaderFlavor -cne $loaderFlavor) {
+    if ((Get-LoaderMode) -ne $mode) {
         throw '预检后 UE4SS 加载器状态已改变。请等其他安装或清理操作完成后重新运行脚本。'
     }
     $token = [guid]::NewGuid().ToString('N')

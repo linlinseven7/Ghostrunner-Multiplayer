@@ -60,6 +60,66 @@ try {
     [IO.File]::WriteAllBytes($record,$original)
     Restore-Probe $marker 6>$null
     if ([IO.Directory]::GetFileSystemEntries($bin).Length) { throw 'Same-directory recovery failed' }
+    # Run takeover against disposable stand-ins for the legacy loader.
+    $preinstalledLoaderHashes = @{}
+    foreach ($relative in $bundledRuntimeFiles) {
+        $path = Join-Path $bin $relative
+        [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($path))
+        [IO.File]::WriteAllText($path,"legacy $relative")
+        $preinstalledLoaderHashes[$relative] = (Get-FileHash -LiteralPath $path).Hash
+    }
+    $mods = Join-Path $bin 'ue4ss\Mods'
+    [void][IO.Directory]::CreateDirectory($mods)
+    [IO.File]::WriteAllText((Join-Path $mods 'mods.txt'), 'GhostrunnerUGC : 1')
+    [IO.File]::WriteAllText((Join-Path $bin 'ue4ss\UE4SS.log'), 'original log')
+    $before = Snapshot $bin
+    # Simulate interruption while the launcher script is still being staged.
+    $token = [guid]::NewGuid().ToString('N')
+    $marker = ".GRCSteamCheck-$token.pending"
+    $folder = [IO.Directory]::CreateDirectory((Join-Path $probeRoot $token)).FullName
+    Install-Probe 'shared' $token $folder
+    [IO.File]::Delete((Get-GamePath $moduleFiles[1]))
+    [IO.File]::Move((Get-GamePath $moduleFiles[0]), (Get-GamePath "$marker.tmp"))
+    [IO.File]::WriteAllText((Get-GamePath "$marker.tmp"), 'partial')
+    Restore-Probe $marker 6>$null
+    if ((Snapshot $bin) -cne $before) { throw 'Incomplete module staging was not cleaned up' }
+    Write-Host 'PASS interrupted module installation'
+
+    $token = [guid]::NewGuid().ToString('N')
+    $marker = ".GRCSteamCheck-$token.pending"
+    $folder = [IO.Directory]::CreateDirectory((Join-Path $probeRoot $token)).FullName
+    if ((Get-LoaderMode) -ne 'takeover') { throw 'Legacy loader detection failed' }
+    Install-Probe 'takeover' $token $folder
+    if ((Get-FileHash -LiteralPath (Join-Path $bin 'dwmapi.dll')).Hash -ne $hashes['dwmapi.dll']) {
+        throw 'Legacy DLL was not replaced'
+    }
+    $config = Join-Path $bin 'ue4ss\UE4SS-settings.ini'
+    [IO.File]::WriteAllText($config, 'updated by another mod')
+    Assert-Untouched 'externally modified configuration'
+    [IO.File]::Copy((Join-Path $Package 'loader\ue4ss\UE4SS-settings.ini'),$config,$true)
+    $backup = Join-Path $folder 'loader-backup\dwmapi.dll'
+    $saved = [IO.File]::ReadAllBytes($backup)
+    [IO.File]::WriteAllText($backup, 'invalid backup')
+    Assert-Untouched 'corrupt loader backup'
+    [IO.File]::WriteAllBytes($backup,$saved)
+    $lock = [IO.File]::Open((Join-Path $folder 'request.txt'),'CreateNew','Write','None')
+    try {
+        try {
+            Restore-Probe $marker 6>$null
+            throw 'Cleanup unexpectedly succeeded'
+        } catch {
+            if (!$_.Exception.Message.Contains('request.txt')) { throw }
+        }
+    } finally { $lock.Dispose() }
+    if (![IO.File]::Exists((Join-Path $bin $marker)) -or ![IO.File]::Exists($backup)) {
+        throw 'Interrupted cleanup lost marker or backup'
+    }
+    Restore-Probe $marker 6>$null
+    if ((Snapshot $bin) -cne $before -or [IO.Directory]::Exists((Join-Path $folder 'loader-backup'))) {
+        throw 'Retry did not restore the original loader and mod tree'
+    }
+    Write-Host 'PASS takeover, third-party edits, corrupt backup, interrupted cleanup and retry'
+
     $link = Join-Path $dir 'alias'
     [void](New-Item -ItemType Junction -Path $link -Value $root)
     try {

@@ -9,7 +9,7 @@ from lupa.lua54 import LuaRuntime
 
 HERE = Path(__file__).resolve().parent
 
-NAME = 'Ghostrunner-Multiplayer-v1.1-Win64'
+NAME = 'Ghostrunner-Multiplayer-v1.1-UGC.1-Win64'
 SOURCE = HERE / 'Steam-P2P-Round7'
 RELEASES = HERE / 'dist'
 DOCUMENTS = ('用户使用方法.txt', 'LICENSE', 'THIRD_PARTY_NOTICES.txt')

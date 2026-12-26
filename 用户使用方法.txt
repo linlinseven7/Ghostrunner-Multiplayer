@@ -1,6 +1,17 @@
 ﻿《幽灵行者》联机 Mod  v1.1  |  用户使用方法
 Windows 64 位 · Steam 版 · 2 至 4 人
 
+UGC 兼容测试版 · v1.1-ugc.1   |   适配贡献者 LongKe926
+本包用于让联机大厅和 GhostrunnerUGC v1.2.2 在同一游戏安装下启动。联机协议沿用 v1.1。
+UGC 本体和地图需另行安装。自制地图的多人同步尚待联机验证。
+
+先安装 GhostrunnerUGC v1.2.2
+https://github.com/LongKe926/Ghostrunner-UGC/releases/tag/v1.2.2
+公开版 9002517 选 Laster Patch，killrun 旧版 6504569 选 Old Patch。
+只安装对应目录下的 Ghostrunner 文件夹到包含 Ghostrunner.exe 的游戏根目录。
+已有其他 Mod 时请先备份。已安装匹配版本的玩家可直接使用下方联机包。
+首次测试优先使用 Play Online.cmd 和 DirectX 11。
+
 支持 Steam 双版本联机。默认公开版本（新版，Build 9002517）和 killrun（旧版，Build 6504569）可以互联，也可以同版本组队。
 所有人都用同一个 v1.1 联机包，启动器自动识别游戏版本。进入房间后，请选择相同模式和关卡。
 需要切换游戏版本时，先退出游戏，在 Steam 库中右键《幽灵行者》，打开「属性」→「游戏版本及测试版」，选择「默认公开版本」或「killrun」，等下载完成后再启动。
@@ -8,7 +19,7 @@ Windows 64 位 · Steam 版 · 2 至 4 人
 第一次玩，房主和队友都按下面三步操作。
 
 1. 各自登录拥有《幽灵行者》的 Steam 账号，先退出游戏，等 Steam 显示“开始游戏”。
-2. 把 Ghostrunner-Multiplayer-v1.1-Win64.zip 完整解压到单独的文件夹。
+2. 把 Ghostrunner-Multiplayer-v1.1-UGC.1-Win64.zip 完整解压到单独的文件夹。
    打开后应能同时看到 Play Online.cmd、Run.ps1 和 loader、Scripts、Ui、Hud 文件夹。
    房主和队友都双击 Play Online.cmd。使用 DirectX 12 时，改用 Play Online (DX12).cmd。
 3. 如有 Steam 启动提示，请确认。保留启动窗口，在游戏主菜单点「联机大厅」。
@@ -20,8 +31,11 @@ Windows 64 位 · Steam 版 · 2 至 4 人
 
 联机包更新
 
-GitHub 下载　https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/latest
-123 云盘下载　https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd
+UGC 兼容版请在下方发布列表查找带 UGC Edition 字样的版本。启动器的更新提示指向标准版。
+https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases
+
+标准版 GitHub 下载　https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/latest
+标准版 123 云盘下载　https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd
 
 v1.0 玩家需手动升级一次。请全员使用相同版本的联机包。
 从 v1.1 开始，双击启动脚本后，CMD 窗口会显示当前版本和最新版本。检查通过后自动启动游戏。
@@ -105,5 +119,5 @@ v1.0 玩家需手动升级一次。请全员使用相同版本的联机包。
 联机故障请双方各自保留同场次日志。分享前遮盖账号标识、玩家名、个人路径和房间信息。
 
 本项目为非官方社区 Mod。原创代码使用 GPL-3.0-only。
-对应源码包为 Ghostrunner-Multiplayer-v1.1-Source.zip，和 Win64 包在同一版本的发布页提供。
+对应源码包为 Ghostrunner-Multiplayer-v1.1-UGC.1-Source.zip，和 Win64 包在同一版本的发布页提供。
 许可正文见 LICENSE，第三方组件与素材说明见 THIRD_PARTY_NOTICES.txt。
