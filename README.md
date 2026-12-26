@@ -28,6 +28,16 @@ Steam App ID 为 1139900。跟随需要本地存档已解锁目标关卡。退�
 
 启动器优先访问广州版本服务，按固定的服务器证书指纹校验 HTTPS 请求。请求失败时改从本仓库 main 分支读取 [latest.json](latest.json)。两个来源都无法验证时暂停联机。更新清单仅提供版本和说明，两个下载选项只打开上述固定地址。
 
+## 赞助鸣谢 · Sponsors
+
+感谢以下玩家对 Ghostrunner Multiplayer 的赞助与支持。塔里见！
+
+| 头像 | 赞助者 | 赞助金额 | 支持版本 |
+| :---: | :--- | ---: | :---: |
+| <img src="docs/sponsors/shanglihemeng.jpg" width="48" height="48" alt="殇璃和梦的头像"> | **殇璃和梦** | ¥50.00 | v1.1 |
+
+**累计赞助 ¥50.00 · 共 1 人**
+
 ## 源码构建
 
 本仓库和 `Ghostrunner-Multiplayer-v1.1-Source.zip` 提供可编辑源码。原生通信模块的入口是 `steam-pair.cpp`，Lua 逻辑、启动器和运行时资源在 `Steam-P2P-Round7/`。目录名沿用工程布局。源码保留旧入口 `Host.cmd` 和 `Join.cmd` 供兼容性测试。玩家通过大厅创建或加入房间。
