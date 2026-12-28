@@ -137,7 +137,7 @@ exit 7
         foreach ($lua in Get-ChildItem -LiteralPath (Join-Path $package 'Scripts') -Filter '*.lua' -File) {
             if ($files["Scripts\$($lua.Name)"] -ne $lua.FullName) { throw "Missing $side script: $($lua.Name)" }
         }
-        if ($files.Count -ne 108) { throw "Invalid $side gameplay file count" }
+        if ($files.Count -ne 109) { throw "Invalid $side gameplay file count" }
         foreach ($uiPng in Get-ChildItem -LiteralPath (Join-Path $package 'Ui') -Filter '*.png' -File) {
             if ($files["Ui\$($uiPng.Name)"] -ne $uiPng.FullName) { throw "Incorrect $side UI image: $($uiPng.Name)" }
         }
@@ -154,7 +154,7 @@ exit 7
         if ($side -eq 'self') {
             # A session copy has only the in-game HUD assets and scripts.
             [void](Get-PlayFiles $dir)
-            foreach ($scriptName in 'teammate_umg','vr_progress','vr_bricks','vr_panels','vr_sync') {
+            foreach ($scriptName in 'combat_doors','teammate_umg','vr_progress','vr_bricks','vr_panels','vr_sync') {
                 $relative = "Scripts\$scriptName.lua"
                 $copy = Join-Path $dir $relative
                 [IO.File]::Delete($copy)
@@ -206,7 +206,11 @@ exit 7
             if (([IO.File]::ReadAllText((Join-Path $folder 'install.json')) | ConvertFrom-Json).round -ne 7) { throw 'Bad recovery marker' }
             Copy-PlayFiles $folder (Get-PlayFiles $package)
             [IO.File]::WriteAllText((Join-Path $folder 'result.log'),'keep')
-            if (![IO.File]::ReadAllText((Join-Path $bin $moduleFiles[0])).Contains($token)) { throw 'Marker replacement failed' }
+            $installed = [IO.File]::ReadAllText((Join-Path $bin $moduleFiles[0]))
+            if (!$installed.Contains($token)) { throw 'Marker replacement failed' }
+            if (!$installed.Contains($folder.Replace('\','/') + '/') -or $installed.Contains('@TEXTURE_FOLDER@')) {
+                throw 'Launcher did not pass the UTF-8 texture directory'
+            }
             $marker = ".GRCSteamCheck-$token.pending"
             if ($mode -eq 'temporary') {
                 $processState.Running = $true

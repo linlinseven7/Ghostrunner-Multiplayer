@@ -51,7 +51,7 @@ local function separate(boxes, x, y, w, h, vertical, width, height, preferred)
     return x, y, slide
 end
 
-local function build(pc, path, width, height, scale)
+local function build(pc, path, width, height, scale, importTexture)
     local library = StaticFindObject("/Script/UMG.Default__WidgetBlueprintLibrary")
     local widget = library:Create(pc:GetWorld(), StaticFindObject("/Script/Ghostrunner.InGameHUD"), pc)
     assert(valid(widget) and valid(widget.WidgetTree), "Teammate HUD unavailable")
@@ -117,6 +117,8 @@ local function build(pc, path, width, height, scale)
             content:SetVerticalAlignment(2)
             return text, slot
         end
+        local fallback = child("Border", 0, 0, 324, 58)
+        fallback:SetBrushColor(panel)
         local background = child("Image", 0, 0, 324, 58)
         local stripe = child("Border", 0, 0, 3, 58)
         local badge = child("Image", 15, 15, 28, 28)
@@ -144,19 +146,23 @@ local function build(pc, path, width, height, scale)
         hint:SetColorAndOpacity({SpecifiedColor=primary, ColorUseRule=0})
         hintBox:SetContent(hint)
         local details = {badge, name, action, context, tagBox, tag}
-        local importer = StaticFindObject("/Script/Engine.Default__KismetRenderingLibrary")
         local function load(item, file)
-            local texture = importer:ImportFileAsTexture2D(pc:GetWorld(), path .. file)
-            assert(valid(texture), "Missing notification texture " .. file)
+            local texture = importTexture(pc:GetWorld(), path .. file)
+            if not valid(texture) then
+                item:SetVisibility(1)
+                return nil
+            end
             item:SetBrushFromTexture(texture, false)
+            item:SetVisibility(3)
+            return file
         end
         local previousBackground, previousBadge
         local function bind(event, colors, describe)
             local warning = event.kind == "disconnect" or event.kind == "leave" or event.kind == "warning"
             local file = warning and "/Ui/notice-card-warn-a.png" or "/Ui/notice-card-a.png"
             if file ~= previousBackground then
-                load(background, file)
-                previousBackground = file
+                previousBackground = load(background, file)
+                fallback:SetVisibility(previousBackground and 1 or 3)
             end
             local accent = warning and red or blue
             stripe:SetBrushColor(warning and red or colors[event.seat] or blue)
@@ -165,13 +171,12 @@ local function build(pc, path, width, height, scale)
             hintBox:SetVisibility(event.seat and 1 or 3)
             if not event.seat then
                 hint:SetText(FText(event.name and event.name .. event.action or event.action))
-                return
+                return previousBackground
             end
             local icon = warning and "teammate-status-dead.png" or "teammate-icon.png"
             file = "/Hud/" .. assert(folders[event.seat]) .. "/" .. icon
             if previousBadge ~= file then
-                load(badge, file)
-                previousBadge = file
+                previousBadge = load(badge, file)
             end
             tagBox:SetBrushColor({R=accent.R,G=accent.G,B=accent.B,A=0.17})
             tag:SetColorAndOpacity({SpecifiedColor=accent, ColorUseRule=0})
@@ -198,6 +203,7 @@ local function build(pc, path, width, height, scale)
             local detail = event.context or (describe and describe(event))
             context:SetVisibility(detail and 3 or 1)
             if detail then context:SetText(FText(detail)) end
+            return previousBackground and previousBadge
         end
         return {bind=bind, progress=progress}
     end
@@ -207,8 +213,9 @@ local function build(pc, path, width, height, scale)
         place(entry, width-cardRight-cardWidth, row, cardWidth, cardHeight)
         if not entry.card then entry.card = makeCard(entry.item, scale*cardScale) end
         local card, event = entry.card, notice.event
-        if card.notice ~= notice or card.name ~= event.name then
-            card.bind(event, colors, describe)
+        if card.notice ~= notice or card.name ~= event.name or (card.retryAt and os.clock() >= card.retryAt) then
+            local loaded = card.bind(event, colors, describe)
+            card.retryAt = not loaded and os.clock()+1 or nil
             card.notice, card.name = notice, event.name
         end
         local alpha, dx = 1, 0
@@ -244,14 +251,8 @@ local function build(pc, path, width, height, scale)
         entry = part(key, "Image")
         if not entry.texture then
             local file = path .. "/Hud/" .. folders[seat] .. "/teammate-" .. kind .. ".png"
-            local ok, texture = pcall(function()
-                local importer = StaticFindObject("/Script/Engine.Default__KismetRenderingLibrary")
-                return importer:ImportFileAsTexture2D(pc:GetWorld(), file)
-            end)
-            if not ok or not valid(texture) then
-                if not entry.nextTry then
-                    print("[GhostrunnerCoop] HUD icon " .. file .. ": " .. tostring(texture) .. "\n")
-                end
+            local texture = importTexture(pc:GetWorld(), file)
+            if not valid(texture) then
                 entry.used, entry.nextTry = false, os.clock()+1
                 return
             end
@@ -304,7 +305,7 @@ local function build(pc, path, width, height, scale)
     return view
 end
 
-return function(path, colors, seats, options, describe)
+return function(path, colors, seats, options, describe, importTexture)
     options = options or {icons=true, distance=true}
     local frames, view, owner = {}, nil, nil
     local screenW, screenH, dpi, nextSize = nil, nil, nil, 0
@@ -551,7 +552,7 @@ return function(path, colors, seats, options, describe)
         if view and (width ~= view.width or height ~= view.height or scale ~= view.scale
                 or not valid(view.widget) or not view.widget:IsInViewport() or not valid(view.pc)
                 or view.pc:GetAddress() ~= pc:GetAddress()) then removeView() end
-        if not view then view = build(pc,path,width,height,scale) end
+        if not view then view = build(pc,path,width,height,scale,importTexture) end
         draw(link.session.seat, now, motion ~= false and not options.reducedMotion)
         dirty = false
     end

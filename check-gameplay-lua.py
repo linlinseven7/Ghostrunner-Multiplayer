@@ -48,6 +48,7 @@ lua.globals().scriptRoot = scripts.as_posix() + '/'
 lua.execute(read(here / 'check-killrun.lua'), name='@check-killrun.lua')
 
 LuaRuntime().execute(read(here / 'check-teammate-actions.lua'), name='@check-teammate-actions.lua')
+LuaRuntime().execute(read(here / 'check-combat-doors.lua'), name='@check-combat-doors.lua')
 
 kill_checks = ('kill-throttle', 'stream-cache', 'replay-idle', 'blink-tutorial')
 for case in [trial / f'verify-{name}.lua' for name in kill_checks] + [checks / 'verify-walls.lua']:

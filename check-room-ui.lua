@@ -231,7 +231,8 @@ function env.loadfile(path)
         return function() assert(not pendingFrame) pendingFrame=true end
     end
 end
-assert(loadfile(scriptRoot.."lobby.lua","t",env))("test","test/")
+local textureRoot = "C:/测试 用户/联机/"
+assert(loadfile(scriptRoot.."lobby.lua","t",env))("test","test/",textureRoot)
 
 -- Inspect the active panel for hit testing without a production test interface.
 local function upvalue(fn, key, replacement)
@@ -393,6 +394,45 @@ local function list(locked, count, limit)
     return "list_begin=1\ncandidate=109775241234567890|GR-ABCDEF|甲|"..count.."|新房|classic|4|"..flag
         .."|34|public|1|1|0|1|0"..(limit and "|"..limit or "").."\nlist_end=1\nbrowse_status=select_room\n"
 end
+-- The launcher uses a different UTF-8 path for UE's FString conversion.
+do
+    local original, create, report = methods.ImportFileAsTexture2D, methods.Create, link.gameplayLog
+    local errors, imports = {}, {}
+    local box = widget()
+    upvalue(update,"entry").box = box
+    link.gameplayLog = function(s) errors[#errors+1] = s end
+    function methods:ImportFileAsTexture2D(_, path)
+        imports[#imports+1] = path
+        error("bad conversion",0)
+    end
+    feed("role=lobby\ncapacity=4\nmotion=0\nstatus=select_room\n"..list(false,1))
+    local function back()
+        keys.ESCAPE()
+        for i=1,8 do now=now+0.16 tick() refresh() end
+        assert(not state.visible and menu.CanvasMainMenu:IsVisible() and not box.off)
+    end
+    for i=1,2 do
+        open()
+        assert(panel().page=="list" and not box.off)
+        assert(imports[i]==textureRoot.."Ui/preview-banner.png")
+        back()
+    end
+    assert(#errors==1 and errors[1]:find("Ui/preview-banner.png: bad conversion",1,true))
+    methods.ImportFileAsTexture2D = noop
+    open()
+    back()
+    methods.ImportFileAsTexture2D = original
+    methods.Create = noop
+    clickEntry({get=function()return entry end})
+    refresh()
+    assert(not state.visible and not box.off and errors[#errors]:find("Lobby widget unavailable",1,true))
+    methods.Create = create
+    open()
+    assert(badges[textureRoot.."Ui/preview-banner.png"])
+    back()
+    link.gameplayLog = report
+    print("Lobby texture PASS: UTF-8, repeated conversion error, nil, persistent log and reopen")
+end
 local roster={info("host",1,"menu|0"), info("join",2,"classic|4"), info("3",3,"expert|17"), info("4",4,"killrun|2")}
 feed("role=lobby\ncapacity=4\nmotion=0\nseat=host\n"..room(4).."status=playing\nresult=CONNECTED\n",roster)
 open()
@@ -473,7 +513,7 @@ do
     open()
 end
 print("Room layout PASS: 800x600, 1280x720, 2560x1152, 2/3/4 seats, builds, live RTT, caption and bar alignment")
-for _,role in ipairs({"host","join","3","4"}) do assert(badges["test/Hud/"..role.."/teammate-icon.png"]) end
+for _,role in ipairs({"host","join","3","4"}) do assert(badges[textureRoot.."Hud/"..role.."/teammate-icon.png"]) end
 local session=link.session
 local progress=assert(link.hostKills)
 local pickups=assert(session.pickupHistory)
@@ -1291,6 +1331,12 @@ now=now+0.25
 tick()
 assert(focus==writing and writing.value=="拼音输入中", "restore room draft on return")
 link.imeBlocked=true
+focus=nil
+for i=1,24 do
+    now=now+0.05
+    tick()
+end
+assert(link.chatOpen and focus==writing and writing.value=="拼音输入中", "U must recover while the IME stays busy")
 keys.RETURN()
 keys.ESCAPE()
 assert(link.chatOpen and focus==writing)

@@ -1,4 +1,4 @@
-﻿Ghostrunner Multiplayer v1.1
+﻿Ghostrunner Multiplayer v1.2-UGC.1
 项目代码许可及第三方说明
 
 项目原创代码
@@ -6,7 +6,7 @@ SPDX-License-Identifier: GPL-3.0-only
 Copyright (C) 2026 Ghostrunner Multiplayer contributors
 本项目的原创代码按 GNU 通用公共许可证第 3 版发布，仅限该版本。
 完整条款与免责说明见根目录 LICENSE。对应版本的可读源码位于
-Ghostrunner-Multiplayer-v1.1-UGC.1-Source.zip，和 Win64 玩家包一同提供。
+Ghostrunner-Multiplayer-v1.2-UGC.1-Source.zip，和 Win64 玩家包一同提供。
 
 外部组件
 
@@ -16,6 +16,10 @@ UE4SS / RE-UE4SS
 原项目为 UE4SS-RE/RE-UE4SS，保留其 MIT License 及版权声明。
 Copyright (c) 2022 Narknon
 玩家包中见 loader/ue4ss/LICENSE，源码中见 Steam-P2P-Round7/loader/ue4ss/LICENSE。
+
+GhostrunnerUGC
+本兼容版的启动器适配由 LongKe926 在 PR #1 中提供。UGC 插件与自制地图由玩家另行安装。
+插件项目及许可见 https://github.com/LongKe926/Ghostrunner-UGC
 
 Steam 与 Ghostrunner
 本项目是社区制作的联机 Mod。游戏、商标及平台组件归各自权利人所有。

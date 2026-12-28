@@ -1,4 +1,5 @@
-local token, folder = ...
+local token, folder, textureFolder = ...
+textureFolder = textureFolder or folder
 local poll, problem = package.loadlib(folder .. "SteamCheck.dll", "SteamCheckTick")
 assert(poll, problem)
 local seatOrder = {"host", "join", "3", "4"}
@@ -634,20 +635,43 @@ local seatColors = {
     ["4"] = {R=1,G=0.04373503,B=0.06301002,A=1},
 }
 
+local function reportLobby(message)
+    local report = transport and transport.gameplayLog or print
+    report("[GRC Lobby] " .. message .. "\n")
+end
+
+local textureErrors = {}
+local function loadTexture(world, relative)
+    local importer = StaticFindObject("/Script/Engine.Default__KismetRenderingLibrary")
+    if not valid(importer) then return nil, "texture importer unavailable" end
+    local texture = importer:ImportFileAsTexture2D(world, textureFolder .. relative)
+    if not valid(texture) then return nil, "no texture returned" end
+    return texture
+end
+
+-- Keep the native path for Lua file I/O. Only Unreal receives the UTF-8 path.
+local function importTexture(world, path)
+    local relative = path:sub(#folder + 1)
+    local ok, texture, reason = pcall(loadTexture, world, relative)
+    if ok and texture then
+        textureErrors[relative] = nil
+        return texture
+    end
+    if not textureErrors[relative] then
+        textureErrors[relative] = true
+        reportLobby("Texture " .. relative .. ": " .. tostring(ok and reason or texture))
+    end
+    return nil
+end
+
 local function badgeTexture(world, seat)
     -- The two original HUD folders are keyed by viewer.
     local viewer = seat == "host" and "join" or seat == "join" and "host" or seat
-    local path = folder .. "Hud/" .. viewer .. "/teammate-icon.png"
-    local importer = StaticFindObject("/Script/Engine.Default__KismetRenderingLibrary")
-    if valid(importer) then return importer:ImportFileAsTexture2D(world, path) end
+    return importTexture(world, folder .. "Hud/" .. viewer .. "/teammate-icon.png")
 end
 
 local function uiTexture(world, name)
-    local importer = StaticFindObject("/Script/Engine.Default__KismetRenderingLibrary")
-    assert(valid(importer), "HUD texture importer unavailable")
-    local texture = importer:ImportFileAsTexture2D(world, folder .. "Ui/" .. name .. ".png")
-    assert(valid(texture), "Cannot import HUD texture " .. name)
-    return texture
+    return importTexture(world, folder .. "Ui/" .. name .. ".png")
 end
 
 local stageSizes = {
@@ -989,20 +1013,14 @@ local function createPanel(pc, page)
         return item
     end
 
-    local importer = StaticFindObject("/Script/Engine.Default__KismetRenderingLibrary")
     local function pictureOn(parent, texName, x, y, w, h, fallbackColor)
-        local path = folder .. "Ui/" .. texName .. ".png"
-        local f = valid(importer) and io.open(path, "rb") or nil
-        if f then
-            f:close()
-            local tex = importer:ImportFileAsTexture2D(world, path)
-            if valid(tex) then
-                -- Keep every imported texture owned by a live UImage in WidgetTree so UE4 GC never collects/recycles it.
-                local img = addOn(parent, "Image", x, y, w, h)
-                img:SetBrushFromTexture(tex, false)
-                img:SetVisibility(3)
-                return img, true
-            end
+        local tex = uiTexture(world, texName)
+        if tex then
+            -- The live UImage keeps the imported texture alive across UE garbage collection.
+            local img = addOn(parent, "Image", x, y, w, h)
+            img:SetBrushFromTexture(tex, false)
+            img:SetVisibility(3)
+            return img, true
         end
         local fb = addOn(parent, "Border", x, y, w, h)
         fb:SetBrushColor(fallbackColor or stripBg)
@@ -3285,15 +3303,20 @@ local function refreshLobby()
     end
 end
 
-local failed = false
+local retryPanelAt = 0
 local function updatePanel(fn, action)
-    if failed then return end
+    -- Back off automatic refreshes, but let a new click reopen the lobby immediately.
+    if os.clock() < retryPanelAt and not requestOpen then return end
     local ok, err = pcall(fn, action)
-    if not ok then
-        failed = true
-        detachEntry()
-        print("[GRC Lobby] " .. tostring(err) .. "\n")
+    if ok then
+        retryPanelAt = 0
+        return
     end
+    reportLobby("Panel " .. state.view .. ": " .. tostring(err))
+    retryPanelAt = os.clock() + 1
+    requestOpen = false
+    local restored, reason = pcall(closeLobby)
+    if not restored then reportLobby("Restore menu: " .. tostring(reason)) end
 end
 local function animatePanel()
     -- An original message can appear one frame after the menu received
@@ -3615,8 +3638,9 @@ local function startGame()
         end
         return position
     end
-    local hud = dofile(scripts .. "teammate_umg.lua")(folder:sub(1,-2), seatColors, seatOrder, settings, context)
+    local hud = dofile(scripts .. "teammate_umg.lua")(folder:sub(1,-2), seatColors, seatOrder, settings, context, importTexture)
     transport = openTransport(hud)
+    transport.importTexture = importTexture
     transport.settings = settings
     local run = string.format("%08x%08x", math.random(0, 0xffffffff), math.random(0, 0xffffffff))
     chat = dofile(scripts .. "chat.lua")(transport, seatColors, styleTransparentEdit, shorten, target, badgeTexture, uiTexture, roomInfo)

@@ -32,7 +32,7 @@ try {
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 $json = @'
 {
-  "latest_version":"1.10", "minimum_version":"1.2",
+  "latest_version":"1.10", "minimum_version":"1.3",
   "github_url":"https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/latest",
   "cloud_url":"https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd",
   "changelog":["更新1","更新2"]
@@ -40,9 +40,9 @@ $json = @'
 '@
 $required = $utf8.GetBytes($json)
 $manifest = ConvertFrom-UpdateManifest $required
-if ($manifest.Latest -ne [version]'1.10' -or $manifest.Minimum -ne [version]'1.2' -or
+if ($manifest.Latest -ne [version]'1.10' -or $manifest.Minimum -ne [version]'1.3' -or
     ($manifest.Changelog -join ',') -cne '更新1,更新2') { throw 'Numeric version ordering or changelog failed' }
-$optional = $utf8.GetBytes($json.Replace('"1.2"', '"1.1"'))
+$optional = $utf8.GetBytes($json.Replace('"1.3"', '"1.2"'))
 $limit = [char]::ConvertFromUtf32(0x20000) * 32
 $single = $utf8.GetBytes($json.Replace('["更新1","更新2"]', ('["' + $limit + '"]')))
 if ((ConvertFrom-UpdateManifest $single).Changelog[0] -cne $limit) { throw '32-character update rejected' }
@@ -63,7 +63,7 @@ $bad = @{
     array = "[$json]"
     duplicate = $json.Replace('"minimum_version":', '"minimum_version":"1.1","minimum_version":')
     missing = $json.Replace('"minimum_version"', '"Minimum_version"')
-    numeric = $json.Replace('"1.2"', '1.2')
+    numeric = $json.Replace('"1.3"', '1.2')
     prefix = $json.Replace('1.10', 'v1.10')
     suffix = $json.Replace('1.10', '1.10.0')
     leadingZero = $json.Replace('1.10', '1.010')
@@ -135,7 +135,7 @@ if ($test.Allowed -or $test.Requests -or $test.Links -or !$test.Text.Contains('�
 
 $test = Test-UpdateMenu current
 if (!$test.Allowed -or $test.Requests -cne 'primary' -or $test.Links -or
-    !$test.Text.Contains('当前版本 v1.1') -or !$test.Text.Contains('最新版本 v1.1')) { throw 'Current version blocked' }
+    !$test.Text.Contains('当前版本 v1.2') -or !$test.Text.Contains('最新版本 v1.2')) { throw 'Current version blocked' }
 
 $test = Test-UpdateMenu @('offline','optional')
 if (!$test.Allowed -or $test.Requests -cne 'primary,GitHub' -or $test.Links -or
@@ -145,11 +145,11 @@ $test = Test-UpdateMenu @('offline','offline','current') "1`nr`n"
 if (!$test.Allowed -or $test.Requests -cne 'primary,GitHub,primary' -or $test.Links -or
     !$test.Text.Contains('[R] 重试')) { throw 'Retry did not recheck the primary' }
 
-$test = Test-UpdateMenu required "R`n9`n1`n2`n0`n1`n" -BlockFirstLink
-if ($test.Allowed -or $test.Requests -cne 'primary' -or $test.Links -cne "$githubDownload,$cloudDownload") {
+$test = Test-UpdateMenu required "R`n9`n3`n1`n2`n0`n1`n" -BlockFirstLink
+if ($test.Allowed -or $test.Requests -cne 'primary' -or $test.Links -cne "https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases,$cloudDownload") {
     throw 'Mandatory update bypass or incorrect browser links'
 }
-foreach ($label in '当前版本 v1.1','最新版本 v1.10','联机需要 v1.2','更新1','更新2','[1] GitHub 下载','[2] 123 云盘下载','[0] 退出','无法打开浏览器') {
+foreach ($label in '当前版本 v1.2','最新版本 v1.10','联机需要 v1.3','更新1','更新2','[1] GitHub 下载','UGC Edition','[2] 123 云盘下载','[3] 加QQ群：540362042，最新版我会放进群文件','加入后打开「群文件」','[0] 退出','无法打开浏览器') {
     if (!$test.Text.Contains($label)) { throw "Missing console output: $label" }
 }
 foreach ($keys in '', "0`nR`n1`n") {

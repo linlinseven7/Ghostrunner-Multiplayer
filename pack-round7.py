@@ -9,12 +9,12 @@ from lupa.lua54 import LuaRuntime
 
 HERE = Path(__file__).resolve().parent
 
-NAME = 'Ghostrunner-Multiplayer-v1.1-UGC.1-Win64'
+NAME = 'Ghostrunner-Multiplayer-v1.2-UGC.1-Win64'
 SOURCE = HERE / 'Steam-P2P-Round7'
 RELEASES = HERE / 'dist'
 DOCUMENTS = ('用户使用方法.txt', 'LICENSE', 'THIRD_PARTY_NOTICES.txt')
 SCRIPTS = (
-    'animation', 'chat', 'delta-locomotion', 'delta-tracks', 'diagnostics', 'killrun', 'kills', 'lobby', 'main', 'mechanisms', 'radar', 'native-sword',
+    'animation', 'chat', 'combat_doors', 'delta-locomotion', 'delta-tracks', 'diagnostics', 'killrun', 'kills', 'lobby', 'main', 'mechanisms', 'radar', 'native-sword',
     'parkour-tracks', 'quaternius-motion', 'quaternius-tracks', 'scope', 'selected-sword-tracks', 'slide-tracks',
     'snapshots', 'teammate_hud_state', 'teammate_native', 'teammate_overlay', 'teammate_outline', 'teammate_umg', 'preferences', 'native_settings', 'teammate_actions',
     'vr_progress', 'vr_bricks', 'vr_panels', 'vr_sync',
@@ -25,7 +25,7 @@ def package_files():
     yield from DOCUMENTS
     yield from (
         'Play Online.cmd', 'Play Online (DX12).cmd', 'Run.ps1', 'main.lua', 'SteamCheck.dll',
-        'loader/dwmapi.dll', 'loader/ue4ss/UE4SS.dll',
+        'loader/dwmapi.dll', 'loader/ue4ss/UE4SS.dll', 'loader/Fix11.sha256',
         'loader/ue4ss/UE4SS-settings.ini', 'loader/ue4ss/LICENSE',
     )
     for name in SCRIPTS:
@@ -75,9 +75,10 @@ def build(stage):
             if name.startswith('Scripts/'):
                 data = compile_module(data, name.encode('ascii'))
             elif name == 'main.lua':
-                if data.count(b'@PROBE_TOKEN@') != 1:
-                    raise ValueError('Expected exactly one launch token in main.lua')
-                verify_template(data.replace(b'@PROBE_TOKEN@', b'0' * 32))
+                if data.count(b'@PROBE_TOKEN@') != 1 or data.count(b'@TEXTURE_FOLDER@') != 1:
+                    raise ValueError('Invalid launcher placeholders in main.lua')
+                template = data.replace(b'@PROBE_TOKEN@', b'0' * 32)
+                verify_template(template.replace(b'@TEXTURE_FOLDER@', 'C:/联机测试/'.encode('utf-8')))
             target = folder / name
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(data)

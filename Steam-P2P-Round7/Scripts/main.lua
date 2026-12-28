@@ -123,7 +123,7 @@ local combat = newCombat(profile, sharedCombat)
 local snapshots = newSnapshots(0.065)
 local teammate = newTeammate()
 local teammateView = newOverlay(transport.hud, remoteSeat, settings)
-local nativeTeammate = newBadge and not transport.session and newBadge(path, nil, settings)
+local nativeTeammate = newBadge and not transport.session and newBadge(path, nil, settings, transport.importTexture)
 local badges = {}
 local useHeadAnchor = strictTeammate or os.getenv("GHOSTRUNNER_COOP_HEAD_ANCHOR") == "1"
 local scope = newScope(runID)
@@ -627,7 +627,7 @@ local function syncTeammate(fallback)
         if not badges[seat] then
             -- The HUD folders are named for the viewer. Hud/join contains the host's digit 1.
             local folder = seat == "host" and "join" or seat == "join" and "host" or seat
-            badges[seat] = newBadge(path .. "/Hud/" .. folder, seat, settings)
+            badges[seat] = newBadge(path .. "/Hud/" .. folder, seat, settings, transport.importTexture)
         end
         if nativeTeammate and nativeTeammate ~= badges[seat] then nativeTeammate.clear() end
         nativeTeammate = badges[seat]
@@ -996,9 +996,10 @@ end
 
 local lanes, active, inbox = {}, {}, {}
 local currentRoom, currentLoad
-local radar, mechanisms, killrun, teammateActions, loadedAt
+local radar, mechanisms, killrun, teammateActions, loadedAt, doors
 if transport.seats then
     transport.gameplayLog = report
+    doors = dofile(scripts .. "combat_doors.lua")(sharedCombat, report)
     local function sendWorld(payload)
         return transport.command("world|" .. payload)
     end
@@ -1018,6 +1019,7 @@ if transport.seats then
     end
     function transport.beforeLoad()
         loadedAt = nil
+        doors.clear()
         mechanisms.clear(true, frame and frame.world)
         frame, frameStats = nil, nil
         sharedCombat.scan, sharedCombat.remote = nil, nil
@@ -1028,7 +1030,7 @@ if transport.seats then
     function transport.afterLoad(inMenu)
         if not inMenu and transport.session.seat then loadedAt = os.clock() end
     end
-    radar = dofile(scripts .. "radar.lua")(path)
+    radar = dofile(scripts .. "radar.lua")(path, transport.importTexture)
 else
     active[1] = newPeer(transport)
 end
@@ -1127,6 +1129,7 @@ local function step()
     if transport.loading then return end
     if transport.seats then preparePeers() end
     for _, peer in ipairs(active) do peer.step() end
+    if frame then doors.update(frame, currentRoom) end
     if frame and not frame.waiting then
         local me = transport.seats[currentRoom.seat]
         if me and frame.chapter then
@@ -1151,7 +1154,7 @@ local function step()
     end
 end
 
-report("[GhostrunnerCoop] Steam v1.1 gameplay ready (40 Hz, adaptive 65-140 ms)\n")
+report("[GhostrunnerCoop] Steam v1.2 gameplay ready (40 Hz, adaptive 65-140 ms)\n")
 report("[GhostrunnerCoop] EngineTick available " .. tostring(not not frameAvailable) .. ", motion=" .. motionMode .. ", diagnostics=" .. tostring(trial) .. "\n")
 
 local lastError

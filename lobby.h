@@ -9,7 +9,7 @@
 namespace trial {
 constexpr int slots = 4;
 constexpr int maxRooms = 50;
-constexpr char protocol[] = "GRC-Multiplayer-1.1";
+constexpr char protocol[] = "GRC-Multiplayer-1.2";
 using Id = std::uint64_t;
 
 struct Room {

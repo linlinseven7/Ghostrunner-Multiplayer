@@ -158,7 +158,14 @@ local function updatePlate(current, nickname, distance, dz, options, dead, compa
     end
 end
 
-return function(room, seat, options)
+-- Standalone overlays can still use the original factory without a lobby.
+local function standaloneTexture(world, filename)
+    local importer = lookup("/Script/Engine.Default__KismetRenderingLibrary")
+    if valid(importer) then return importer:ImportFileAsTexture2D(world, filename) end
+end
+
+return function(room, seat, options, importTexture)
+    importTexture = importTexture or standaloneTexture
     options = options or {icons=true, names=true, distance=true}
     local ownerAddress, badge, mode, lastError
     local color = distanceColors[seat]
@@ -176,13 +183,12 @@ return function(room, seat, options)
     end
 
     local function prepare(actor, world, pc, rig, headBone, current)
-        local importer = lookup("/Script/Engine.Default__KismetRenderingLibrary")
         local widgets = lookup("/Script/UMG.Default__WidgetBlueprintLibrary")
         local widgetClass = lookup("/Script/Ghostrunner.InGameHUD")
         local imageClass = lookup("/Script/UMG.Image")
         local switcherClass = lookup("/Script/UMG.WidgetSwitcher")
         local componentClass = lookup("/Script/UMG.WidgetComponent")
-        assert(valid(importer) and valid(widgets) and valid(widgetClass) and valid(imageClass)
+        assert(valid(widgets) and valid(widgetClass) and valid(imageClass)
             and valid(switcherClass) and valid(componentClass),
             "Native teammate UI classes are unavailable")
 
@@ -214,14 +220,15 @@ return function(room, seat, options)
         component:SetWidget(widget)
         current.component, current.widget, current.switcher = component, widget, switcher
         current.tree, current.imageClass, current.variants = tree, imageClass, {}
-        current.importer, current.visible = importer, false
+        current.visible = false
         current.filename, current.width, current.height, current.pivot = nil, nil, nil, nil
     end
 
     local function setTexture(image, world, filename)
-        local texture = badge.importer:ImportFileAsTexture2D(world, filename)
-        assert(valid(texture), "Could not import native teammate texture " .. filename)
+        local texture = importTexture(world, filename)
+        if not valid(texture) then return false end
         image:SetBrushFromTexture(texture, false)
+        return true
     end
 
     local function load(actor, world, pc, rig, headBone, key, filename, now, canDefer)
@@ -250,7 +257,7 @@ return function(room, seat, options)
                 local pending = badge.plate.pending
                 while #pending > 0 do
                     local part = pending[#pending]
-                    setTexture(part.image, world, part.filename)
+                    if not setTexture(part.image, world, part.filename) then return false end
                     pending[#pending] = nil
                 end
                 badge.plate.pending = nil
@@ -262,7 +269,7 @@ return function(room, seat, options)
                     variant = {image = image}
                     badge.variants[key] = variant
                 end
-                setTexture(variant.image, world, filename)
+                if not setTexture(variant.image, world, filename) then return false end
                 variant.filename = filename
             end
             print("[GhostrunnerCoop] Native teammate screen widget loaded " .. filename .. "\n")

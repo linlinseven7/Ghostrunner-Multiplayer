@@ -29,14 +29,15 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
         strips[#strips+1] = item
     end
 
-    local function texture(name)
+    local function setImage(item, name)
         local asset = view.textures[name]
-        if not valid(asset) then
+        if asset ~= false and not valid(asset) then
             local load = colors[name] and badgeTexture or uiTexture
             asset = load(view.pc:GetWorld(), name)
-            assert(valid(asset), "Chat texture unavailable: " .. name)
-            view.textures[name] = asset
+            view.textures[name] = asset or false
         end
+        if asset then item:SetBrushFromTexture(asset, false) end
+        item:SetVisibility(asset and 3 or 1)
         return asset
     end
 
@@ -77,7 +78,10 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
     local function makeStrip(y)
         local row = place(view.canvas, view.make("CanvasPanel"), 0,y,480,34)
         local background = place(row, view.make("Image"), 0,0,480,34)
-        background:SetBrushFromTexture(texture("chat-strip-a"), false)
+        if not setImage(background, "chat-strip-a") then
+            background = place(row, view.make("Border"), 0,0,480,34)
+            background:SetBrushColor(inputBg)
+        end
         local bar = place(row, view.make("Border"), 0,0,2,34)
         local icon = place(row, view.make("Image"), 12,7,20,20)
         local function label()
@@ -116,7 +120,7 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
     local function bindStrip(row, item)
         local color = colors[item.seat]
         row.bar:SetBrushColor(color)
-        row.icon:SetBrushFromTexture(texture(item.seat), false)
+        setImage(row.icon, item.seat)
         tint(row.name.text, color)
         local nameWidth = fit(row.name, item.name, 176)
         local left = 40 + nameWidth + 8
@@ -215,7 +219,7 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
         local seat = link.members.self.seat
         if view.own ~= seat then
             view.ownBar:SetBrushColor(colors[seat])
-            view.ownIcon:SetBrushFromTexture(texture(seat), false)
+            setImage(view.ownIcon, seat)
             view.own = seat
         end
         view.nextRoomCheck = os.clock() + 0.25
@@ -247,9 +251,9 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
             end
             row.item = item
             if isSystem then
-                row.icon:SetBrushFromTexture(texture("chat-icon-" .. item.kind), false)
+                setImage(row.icon, "chat-icon-" .. item.kind)
             else
-                row.icon:SetBrushFromTexture(texture(item.seat), false)
+                setImage(row.icon, item.seat)
                 row.name:SetText(FText(shorten(item.name, 14)))
                 tint(row.name, colors[item.seat])
                 identity(row)
@@ -279,6 +283,7 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
 
     local function updateCounter(draft)
         if view.draft == draft then return end
+        view.confirmAt = nil
         view.draft = draft
         feedback(nil)
         local length = utf8.len(draft)
@@ -288,6 +293,15 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
             view.counter:SetText(FText(length and (length .. " / 80") or "编码错误"))
             view.length, view.invalid = length, invalid
         end
+    end
+
+    local function addInput()
+        local input = place(view.canvas, view.make("EditableTextBox"), 55,275,392,38)
+        styleEdit(input,14)
+        input:SetHintText(FText("输入消息…"))
+        input.ClearKeyboardFocusOnCommit = false
+        input.RevertTextOnEscape = false
+        return input
     end
 
     local function buildPanel()
@@ -309,12 +323,13 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
         end
         local function image(x,y,w,h,name)
             local item = add("Image",x,y,w,h)
-            if name then item:SetBrushFromTexture(texture(name), false) end
-            item:SetVisibility(3)
+            if name then setImage(item, name) end
             return item
         end
 
-        image(0,0,548,326,"chat-panel-a")
+        if not setImage(add("Image",0,0,548,326), "chat-panel-a") then
+            bar(0,0,548,326,inputBg)
+        end
         image(18,13,15,15,"chat-icon-msg")
         label(42,9,84,14,white,"房间聊天")
         view.roomBadge = bar(126,10,164,22,roomBg)
@@ -332,12 +347,7 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
         bar(531,275,1,38,blue)
         view.ownBar = bar(16,274,3,40,colors[link.members.self.seat])
         view.ownIcon = image(29,284,20,20)
-        local input = add("EditableTextBox",55,275,392,38)
-        styleEdit(input,14)
-        input:SetHintText(FText("输入消息…"))
-        input.ClearKeyboardFocusOnCommit = false
-        input.RevertTextOnEscape = false
-        view.input = input
+        view.input = addInput()
         view.counter = label(450,284,70,12,slate)
         view.counter:SetJustification(2)
     end
@@ -417,8 +427,9 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
                     room.widget:SetVisibility(1)
                 end
             end
-            view.composingAt, view.cancelAt = nil, nil
+            view.composingAt, view.cancelAt, view.confirmAt = nil, nil, nil
             view.imeKey, view.committed, view.closing = nil, nil, nil
+            view.lostFocusAt, view.focusAttempts = nil, 0
             view.nextCheck, view.nextFocus = os.clock()+0.04, os.clock()+0.08
             pc.bShowMouseCursor = true
             library:SetInputMode_UIOnlyEx(pc, view.input, 0)
@@ -510,6 +521,45 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
         return view.input:HasKeyboardFocus() or view.input:HasFocusedDescendants()
     end
 
+    local function logFocus(message)
+        if link.gameplayLog then link.gameplayLog("[GRC Chat] " .. message .. "\n") end
+    end
+
+    local function replaceInput(reason)
+        local input = addInput()
+        input:SetText(FText(view.draft))
+        view.input:RemoveFromParent()
+        view.input, view.confirmAt = input, nil
+        logFocus("editor replaced: " .. reason)
+    end
+
+    local function recoverFocus(now, busy)
+        if hasFocus() then
+            if view.focusAttempts > 0 then logFocus("focus restored") end
+            view.lostFocusAt, view.focusAttempts = nil, 0
+            -- A broken text service can leave the caret visible. Only retry a
+            -- failed Enter when the IME stays busy and the draft never changes.
+            if view.confirmAt and not view.imeKey and now - view.confirmAt >= 1 then
+                replaceInput("IME commit stalled")
+                view.library:SetInputMode_UIOnlyEx(view.pc, view.input, 0)
+            end
+            return
+        end
+        -- Give a candidate window time to return focus. A stale TSF composition
+        -- must not prevent Slate from accepting text indefinitely.
+        view.lostFocusAt = view.lostFocusAt or now
+        if now < view.nextFocus or (busy and now - view.lostFocusAt < 0.75) then return end
+        if view.focusAttempts == 0 then
+            logFocus(busy and "focus lost, IME busy" or "focus lost")
+        elseif view.focusAttempts == 3 then
+            -- Replace only the unresponsive editor once per continuous loss.
+            replaceInput("focus unavailable")
+        end
+        view.focusAttempts = view.focusAttempts + 1
+        view.nextFocus = now + (view.focusAttempts > 3 and 1 or 0.25)
+        view.library:SetInputMode_UIOnlyEx(view.pc, view.input, 0)
+    end
+
     local function checkEditor()
         if view.imeKey and not link.chatKeyDown(true) then view.imeKey = nil end
         local now = os.clock()
@@ -517,17 +567,18 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
         view.nextCheck = now + 0.03
         if now >= view.nextRoomCheck then updateRoom() end
         updateCounter(view.input:GetText():ToString())
-        if not link.chatForeground(true) then return end
-        if link.imeBusy(true) then
-            if not view.committed then view.composingAt = now end
+        if not link.chatForeground(true) then
+            view.lostFocusAt, view.focusAttempts, view.confirmAt = nil, 0, nil
             return
         end
-        view.committed, view.cancelAt = nil, nil
-        if now >= view.nextFocus and not hasFocus() then
-            -- Restore the existing text box, never reconstruct the draft on a focus change.
-            view.nextFocus = now + 0.25
-            view.library:SetInputMode_UIOnlyEx(view.pc, view.input, 0)
+        local busy = link.imeBusy(true)
+        if busy then
+            if not view.committed then view.composingAt = now end
+            if view.confirmAt and view.imeKey then view.confirmAt = now end
+        else
+            view.committed, view.cancelAt, view.confirmAt = nil, nil, nil
         end
+        recoverFocus(now, busy)
     end
 
     local function candidateKey(now)
@@ -543,6 +594,7 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
 
     function chat.cancel()
         if not link.chatOpen or view.closing or view.imeKey or not link.chatForeground(true) then return end
+        view.confirmAt = nil
         local now = os.clock()
         if candidateKey(now) then
             -- Leave the first Escape to the IME. A second deliberate press
@@ -560,7 +612,17 @@ return function(link, colors, styleEdit, shorten, levelTitle, badgeTexture, uiTe
 
     function chat.send()
         if not link.chatOpen or view.closing or view.imeKey or not valid(view.input)
-            or not link.chatForeground(true) or candidateKey(os.clock()) or not hasFocus() then return end
+            or not link.chatForeground(true) then return end
+        local now = os.clock()
+        if candidateKey(now) then
+            if hasFocus() then
+                -- The last character may have arrived between editor polls.
+                updateCounter(view.input:GetText():ToString())
+                view.confirmAt = now
+            end
+            return
+        end
+        if not hasFocus() then return end
         local draft = view.input:GetText():ToString()
         updateCounter(draft)
         local message = draft:match("^%s*(.-)%s*$")

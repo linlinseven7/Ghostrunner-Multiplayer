@@ -85,7 +85,9 @@ function methods:SetVisibility(v) self.visible=v end
 function methods:SetKeyboardFocus() focus=self end
 function methods:HasKeyboardFocus() return focus==self end
 function methods:HasFocusedDescendants() return self.childFocused end
-function methods:SetInputMode_UIOnlyEx(_, input) focus=input end
+function methods:SetInputMode_UIOnlyEx(_, input)
+    if not input.rejectFocus then focus=input end
+end
 function methods:SetInputMode_GameOnly() focus=nil end
 function methods:SetText(value) self.text=value texts=texts+1 end
 function methods:GetText() return {ToString=function()return self.text end} end
@@ -198,7 +200,69 @@ for _,seat in ipairs({"host","join"}) do
     now=now+0.3
     chat.update(false,true)
     assert(focus==draft and draft.text=="中文草稿", "restore focus without clearing the draft")
+    now=now+0.05
+    chat.update(false,true)
+    local events = {}
+    link.gameplayLog=function(line) events[#events+1]=line end
     link.imeBusy=function() return true end
+    local function advance(seconds)
+        for i=1,math.floor(seconds*20) do
+            now=now+0.05
+            chat.update(false,true)
+        end
+    end
+    focus=nil
+    draft.childFocused=true
+    advance(2)
+    assert(not focus and builds==before and #events==0, "leave active IME composition alone")
+    draft.childFocused=false
+    advance(0.3)
+    assert(not focus, "wait for a temporary IME focus change")
+    link.chatForeground=noop
+    advance(2)
+    assert(not focus and #events==0, "do not focus a background window")
+    link.chatForeground=foreground
+    advance(0.3)
+    assert(not focus, "background time must not count towards the IME timeout")
+    advance(0.8)
+    assert(focus==draft and draft.text=="中文草稿" and builds==before, "IME busy blocked focus recovery")
+    assert(#events==2 and events[2]:find("restored") and not table.concat(events):find(draft.text,1,true))
+    focus=nil
+    draft.rejectFocus=true
+    advance(3)
+    assert(focus and focus~=draft and focus.text=="中文草稿" and builds==before+1,
+        "replace only an unresponsive text box, preserving the draft")
+    draft=focus
+    draft.text=draft.text.."a"
+    chat.send()
+    assert(#out==1 and link.chatOpen and draft.text=="中文草稿a", "do not send a candidate after recovery")
+    link.imeBusy=noop
+    advance(0.3)
+    draft.text="中文草稿"
+    advance(0.1)
+    link.imeBusy=foreground
+    advance(3)
+    assert(focus==draft, "a long composition alone must not reset the editor")
+    chat.send()
+    draft.text="中文草稿ni"
+    advance(2)
+    assert(focus==draft and #out==1, "new input cancels recovery after a candidate Enter")
+    link.chatKeyDown=foreground
+    draft.text="中文草稿nihao" -- Last keystroke and Enter between two editor polls.
+    chat.send()
+    advance(2)
+    assert(focus==draft, "wait for Enter release")
+    link.chatKeyDown=noop
+    advance(2)
+    assert(focus and focus~=draft and focus.text=="中文草稿nihao" and #out==1,
+        "recover a focused editor when the IME never completes Enter")
+    draft=focus
+    advance(3)
+    assert(focus==draft and builds==before+2, "one replacement per failed commit")
+    link.imeBusy=noop
+    draft.text="中文草稿"
+    advance(0.3)
+    link.imeBusy=foreground
     now=now+0.3
     chat.update(false,true)
     -- The IME can consume Enter or Escape before the deferred game callback.

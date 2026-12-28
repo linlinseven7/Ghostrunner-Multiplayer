@@ -1,45 +1,49 @@
-﻿《幽灵行者》联机 Mod  v1.1  |  用户使用方法
+﻿《幽灵行者》联机 Mod  v1.2-UGC.1  |  用户使用方法
 Windows 64 位 · Steam 版 · 2 至 4 人
 
-UGC 兼容测试版 · v1.1-ugc.1   |   适配贡献者 LongKe926
-本包用于让联机大厅和 GhostrunnerUGC v1.2.2 在同一游戏安装下启动。联机协议沿用 v1.1。
-UGC 本体和地图需另行安装。自制地图的多人同步尚待联机验证。
-
-先安装 GhostrunnerUGC v1.2.2
-https://github.com/LongKe926/Ghostrunner-UGC/releases/tag/v1.2.2
-公开版 9002517 选 Laster Patch，killrun 旧版 6504569 选 Old Patch。
-只安装对应目录下的 Ghostrunner 文件夹到包含 Ghostrunner.exe 的游戏根目录。
-已有其他 Mod 时请先备份。已安装匹配版本的玩家可直接使用下方联机包。
-首次测试优先使用 Play Online.cmd 和 DirectX 11。
-
 支持 Steam 双版本联机。默认公开版本（新版，Build 9002517）和 killrun（旧版，Build 6504569）可以互联，也可以同版本组队。
-所有人都用同一个 v1.1 联机包，启动器自动识别游戏版本。进入房间后，请选择相同模式和关卡。
+本版沿用标准版 v1.2 联机协议。原版关卡可与标准版组队，进入房间后请选择相同模式和关卡。启动器自动识别游戏版本。
 需要切换游戏版本时，先退出游戏，在 Steam 库中右键《幽灵行者》，打开「属性」→「游戏版本及测试版」，选择「默认公开版本」或「killrun」，等下载完成后再启动。
 
-第一次玩，房主和队友都按下面三步操作。
+v1.2 新增自定义游戏路径和异常退出自动恢复，修复大厅按钮消失、聊天框无法输入和部分清怪门卡住的问题。
+
+安装 GhostrunnerUGC（适配贡献者 LongKe926）
+
+本版让联机大厅和 UGC 插件在同一个游戏目录下共存。插件和地图需另行下载，自制关卡及其机关的多人同步尚待验证。
+GhostrunnerUGC v1.2.3 下载　https://github.com/LongKe926/Ghostrunner-UGC/releases/tag/v1.2.3
+退出游戏。若已装其他 Mod，先备份 Ghostrunner\Binaries\Win64\ue4ss\Mods\mods.txt 等自定义文件。
+解压插件包，运行 .Install.bat，输入能直接看到 Ghostrunner.exe 的游戏根目录。
+
+手动安装时，按游戏版本选择补丁。默认公开版选 Laster Patch，killrun 旧版选 Old Patch。
+将 scripts 中的内容复制到游戏根目录下的 Ghostrunner\Binaries\Win64\。
+将 pak mod 下对应补丁文件夹中的内容复制到 Ghostrunner\Content\Paks\。
+地图 .json 文件放到 Ghostrunner\Content\Paks\GhostrunnerUGC\，文件名请用英文或数字。
+重启游戏，在主菜单点「UGC」选择地图。
+
+第一次联机，房主和队友都按下面三步操作。
 
 1. 各自登录拥有《幽灵行者》的 Steam 账号，先退出游戏，等 Steam 显示“开始游戏”。
-2. 把 Ghostrunner-Multiplayer-v1.1-UGC.1-Win64.zip 完整解压到单独的文件夹。
+2. 把 Ghostrunner-Multiplayer-v1.2-UGC.1-Win64.zip 完整解压到单独的文件夹。
    打开后应能同时看到 Play Online.cmd、Run.ps1 和 loader、Scripts、Ui、Hud 文件夹。
-   房主和队友都双击 Play Online.cmd。使用 DirectX 12 时，改用 Play Online (DX12).cmd。
+   优先双击 Play Online.cmd 使用 DX11。需要 DX12 时，改用 Play Online (DX12).cmd。
 3. 如有 Steam 启动提示，请确认。保留启动窗口，在游戏主菜单点「联机大厅」。
    若弹出目录选择框，选包含 Ghostrunner.exe 的游戏根目录。
-   也可以把这个目录拖到 Play Online.cmd 上启动。
+   同时保留新旧版时，将要玩的游戏根目录拖到 Play Online.cmd 或 Play Online (DX12).cmd 上。
+   在启动窗口核对游戏目录和 Build。双击脚本默认选择 Steam 安装目录。
+   复制或移动游戏后，启动器会核验旧联机文件，备份到当前副本的 Ghostrunner-Multiplayer-Backup 文件夹后继续启动。
 
-用 GitHub 下载时，请选 Releases 里文件名以 -Win64.zip 结尾的压缩包。
+下载兼容版时，请在 GitHub Releases 列表中选择 UGC Edition，下载文件名带 UGC 且以 -Win64.zip 结尾的压缩包。
 文件名以 -Source.zip 结尾的是开发者使用的源码包。
 
 联机包更新
 
-UGC 兼容版请在下方发布列表查找带 UGC Edition 字样的版本。启动器的更新提示指向标准版。
-https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases
+UGC 兼容版　https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases
+标准版 123 云盘　https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd
 
-标准版 GitHub 下载　https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/latest
-标准版 123 云盘下载　https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd
-
-v1.0 玩家需手动升级一次。请全员使用相同版本的联机包。
-从 v1.1 开始，双击启动脚本后，CMD 窗口会显示当前版本和最新版本。检查通过后自动启动游戏。
-需要更新时，窗口会列出更新内容。输入 1 打开 GitHub，输入 2 打开 123 云盘，输入 0 退出。
+v1.0 玩家需手动升级一次。请全员使用相同版本的联机协议。
+启动脚本会显示当前联机协议版本和最新版本。本兼容版显示 1.2。检查通过后自动启动游戏。
+需要更新兼容版时，输入 1 打开 GitHub 发布列表。输入 0 退出。
+输入 2 打开 123 云盘，输入 3 查看 QQ 群 540362042 的群文件下载步骤。这两个渠道提供标准版。
 把下载的 Win64 包完整解压到新文件夹，双击新文件夹里的 Play Online.cmd。
 检查失败时输入 R 重试。要玩单机，可以从 Steam 启动游戏。
 
@@ -75,6 +79,7 @@ v1.0 玩家需手动升级一次。请全员使用相同版本的联机包。
 四、按键与联机设置
 
   U       打开联机聊天。Enter 发送，Esc 收起，滚轮翻阅历史消息。
+          输入框失去焦点时会自动恢复，并保留已输入的文字。输入法选词时，Enter 先确认候选。
   V       在脚下标记会合点，约 10 秒后消失。需有同关队友，本人落地、存活且未暂停。
   F7      在大厅刷新公开房间列表。
   F6      在房间页收起面板。回到主菜单后，点「联机大厅」重新打开。
@@ -106,10 +111,11 @@ v1.0 玩家需手动升级一次。请全员使用相同版本的联机包。
 
 六、退出和恢复
 
+启动器会复用匹配的 UE4SS。遇到已知的旧版加载器时，会先备份，再临时替换，退出时恢复。
 正常退出游戏，等启动窗口完成清理后再关闭。下次想单人游玩，直接从 Steam 启动游戏。
-若游戏崩溃或启动窗口被提前关闭，先完全退出游戏，再用同一个联机包对原游戏目录
-重新运行 Play Online.cmd。启动器会尝试恢复临时组件。保留 install.json 供恢复使用。
-若仍提示文件冲突，请保留提示信息和日志，避免手动删除游戏目录里的 DLL。
+若游戏崩溃或启动窗口被提前关闭，先完全退出游戏，再对原游戏目录运行 Play Online.cmd 或 Play Online (DX12).cmd。
+启动器会核对本机和游戏目录的两份记录，恢复后继续启动。旧版 Fix11 残留会先校验，再移到游戏根目录的 Ghostrunner-Multiplayer-Backup 文件夹。
+若提示文件被改动、备份冲突或其他版本的加载器，请保留提示、原文件和日志，按窗口提示处理。
 
 反馈问题时，按 Win + R，粘贴下面一行并回车。
 %LOCALAPPDATA%\GhostrunnerCoop\SteamProbe
@@ -119,5 +125,5 @@ v1.0 玩家需手动升级一次。请全员使用相同版本的联机包。
 联机故障请双方各自保留同场次日志。分享前遮盖账号标识、玩家名、个人路径和房间信息。
 
 本项目为非官方社区 Mod。原创代码使用 GPL-3.0-only。
-对应源码包为 Ghostrunner-Multiplayer-v1.1-UGC.1-Source.zip，和 Win64 包在同一版本的发布页提供。
+对应源码包为 Ghostrunner-Multiplayer-v1.2-UGC.1-Source.zip，和 Win64 玩家包一同提供。
 许可正文见 LICENSE，第三方组件与素材说明见 THIRD_PARTY_NOTICES.txt。

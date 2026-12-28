@@ -46,7 +46,7 @@ for _, property in ipairs({
     "Visibility", "Alignment", "Anchors", "AutoSize", "Padding", "VerticalAlignment", "HorizontalAlignment",
     "WidthOverride", "HeightOverride", "Content", "ColorAndOpacity", "ShadowColorAndOpacity", "ShadowOffset",
     "CollisionEnabled", "WidgetSpace", "Widget", "BrushFromTexture", "BrushColor", "ActiveWidget", "DrawSize", "Pivot",
-    "Position", "Size", "RenderTransformAngle", "Clipping", "Justification", "RenderTransformPivot",
+    "Position", "Size", "ZOrder", "RenderTransformAngle", "Clipping", "Justification", "RenderTransformPivot",
     "AutoWrapText", "RenderOpacity", "RenderTranslation", "RenderScale", "Stretch", "StretchDirection",
 }) do
     mock["Set" .. property] = function(self, value)
@@ -71,6 +71,9 @@ local env = setmetatable({
     print = function(line) assert(not line:find("Native teammate widget:", 1, true), line) end,
 }, {__index = _G})
 local create = assert(loadfile(scripts .. "teammate_native.lua", "bt", env))()
+local function nativeTexture(world, path)
+    return mock:ImportFileAsTexture2D(world, path)
+end
 local function srgbByte(linear)
     local value = linear <= 0.0031308 and 12.92 * linear or 1.055 * linear ^ (1 / 2.4) - 0.055
     return math.floor(value * 255 + 0.5)
@@ -119,7 +122,7 @@ for _, seat in ipairs({
 }) do
     local folder = hud .. seat[2]
     local options = {icons = true, names = true, distance = true}
-    local badge = create(folder, seat[1], options)
+    local badge = create(folder, seat[1], options, nativeTexture)
     local actor, world, pc, rig = object("Actor"), object("World"), object("Controller"), object("Mesh")
     local frame, name = 0, "队友 Zéro"
     local function draw(cm, dead, dz)
@@ -292,22 +295,19 @@ for _, seat in ipairs({
 end
 -- A failed preload must not reveal a half-built plate or reimport completed parts.
 do
-    local original, log = mock.ImportFileAsTexture2D, env.print
+    local original = mock.ImportFileAsTexture2D
     local broken = ui .. "nameplate-bg-dead-n1.png"
     local seen, failure = {}, nil
     function mock:ImportFileAsTexture2D(world, path)
-        if path == broken and not failure then return nil end
+        if path == broken and not failure then
+            failure = true
+            return nil
+        end
         assert(not seen[path], "duplicate N1 texture import " .. path)
         seen[path] = true
         return original(self, world, path)
     end
-    env.print = function(line)
-        if line:find("Native teammate widget:", 1, true) then
-            assert(line:find(broken, 1, true))
-            failure = line
-        end
-    end
-    local badge = create(hud .. "4", "4")
+    local badge = create(hud .. "4", "4", nil, nativeTexture)
     local actor, world, pc, rig = object("Actor"), object("World"), object("Controller"), object("Mesh")
     local function draw(now)
         return badge.update(actor, world, pc, rig, "Head", "队友", 1500, now, true, 300)
@@ -319,7 +319,7 @@ do
     assert(draw(0.50) and actor.component.Visibility and created == builds + 1 and imports == loads + 8)
     local _, bg = plateParts(actor.component)
     checkImage(bg, broken)
-    mock.ImportFileAsTexture2D, env.print = original, log
+    mock.ImportFileAsTexture2D = original
 end
 print("N1 PASS: 4 seats, 2400 idle frames each near/far/down, 36/33 m hysteresis, settings, head pivot and texture retry")
 
@@ -384,6 +384,14 @@ function importer:ImportFileAsTexture2D(_, path)
     end
     return object(path)
 end
+local function hudTexture(world, path)
+    local ok, texture = pcall(importer.ImportFileAsTexture2D, importer, world, path)
+    if not ok or not texture then
+        warning = path
+        return nil
+    end
+    return texture
+end
 local hudEnv = setmetatable({
     os = {clock=function() return hudNow end},
     io = {open=function(path) error("unexpected HUD file: " .. path) end},
@@ -409,8 +417,7 @@ local hudEnv = setmetatable({
         return item
     end,
     print = function(line)
-        assert(line:find("viewport not ready",1,true) or line:find("HUD build failed",1,true)
-            or line:find("HUD icon test/Hud/4/teammate-radar.png",1,true), line)
+        assert(line:find("viewport not ready",1,true) or line:find("HUD build failed",1,true), line)
         warning = line
     end,
 }, {__index=env})
@@ -421,7 +428,7 @@ local colors = {
 local seats = {"host","join","3","4"}
 local newHud = assert(loadfile(scripts .. "teammate_umg.lua", "bt", hudEnv))()
 local overlayFactory = assert(loadfile(scripts .. "teammate_overlay.lua", "bt", hudEnv))()
-local screen = newHud("test", colors, seats)
+local screen = newHud("test", colors, seats, nil, nil, hudTexture)
 local link = {session={seat="host"}}
 local allNames = {names=true, icons=true, distance=true, edge=true, rally=true, hideFarNames=false}
 local overlay = overlayFactory(screen, "4", allNames)
@@ -691,9 +698,65 @@ screen.clear()
 link.world, mock.GetPlayerController = nil, nil
 print("Round 7 UMG PASS: projected edges, ultrawide, DPI, resize, notices, pings, expiry and retry")
 
+-- A missing card or badge must leave the text readable and the same widget alive.
+do
+    local started, attempts = hudNow, 0
+    local function unavailable(world, path)
+        attempts = attempts + 1
+        if hudNow >= started+1 then return hudTexture(world, path) end
+    end
+    local cards = newHud("test", colors, seats, nil, nil, unavailable)
+    cards.notice({kind="join",seat="join",name="Runner",action="已加入房间"})
+    cards.update(link, false)
+    local card = assert(noticeCard(1))
+    assert(visible("Runner") and visible("已加入房间") and attempts == 2)
+    for _, item in ipairs(card.children) do
+        if item.kind == "Image" then assert(item.Visibility == 1, "empty notice image") end
+    end
+    hudNow = started+0.5
+    cards.update(link, false)
+    assert(attempts == 2 and noticeCard(1) == card)
+    hudNow = started+1.01
+    cards.update(link, false)
+    assert(attempts == 4 and noticeCard(1) == card and icon("host", "icon"))
+    assert(visible("test/Ui/notice-card-a.png") and visible("Runner"))
+    cards.clear()
+end
+
+-- An unavailable seat cannot prevent the next minimap marker from updating.
+do
+    local panel = object("PanelMinimap")
+    panel.WidgetTree = object("WidgetTree")
+    panel.WidgetTree.RootWidget = object("CanvasPanel")
+    function panel:IsVisible() return true end
+    local minimap = setmetatable({FindAllOf=function() return {panel} end}, {__index=hudEnv})
+    local attempts = 0
+    local function radarTexture(world, path)
+        if path:find("Hud/3/", 1, true) then
+            attempts = attempts+1
+            if attempts == 1 then return nil end
+        end
+        return hudTexture(world, path)
+    end
+    local radar = assert(loadfile(scripts.."radar.lua", "bt", minimap))()("test", radarTexture)
+    local controller = object("PlayerController")
+    function controller:GetControlRotation() return {Yaw=0} end
+    local markers = panel.WidgetTree.RootWidget.children
+    local poses = {["3"]={x=0,y=0,yaw=90}, ["4"]={x=10,y=20,yaw=75}}
+    local function update(now) radar.update(pc,controller,{X=0,Y=0},poses,now) end
+    update(0)
+    assert(#markers == 1 and attempts == 1 and markers[1].RenderTransformAngle == 75)
+    poses["4"].yaw = 80
+    update(0.5)
+    assert(#markers == 1 and attempts == 1 and markers[1].RenderTransformAngle == 80)
+    update(1.01)
+    assert(#markers == 2 and attempts == 2 and markers[2].RenderTransformAngle == 90)
+    radar.clear(true)
+end
+
 do
     local options = {}
-    local cards = newHud("test", colors, seats, options)
+    local cards = newHud("test", colors, seats, options, nil, hudTexture)
     local started = hudNow
     cards.notice("加入方已加入房间", {kind="join", provisional=true, name="加入方", action="已加入房间"})
     cards.notice({kind="join",seat="join",name="Runner",action="已加入房间",context="2 号席位 · 当前人数 3 / 4"})
@@ -779,7 +842,7 @@ end
 
 do
     local originalViewport, originalDpi = viewport, dpi
-    local cards = newHud("test", colors, seats)
+    local cards = newHud("test", colors, seats, nil, nil, hudTexture)
     local action, detail = "连接中断，正在恢复", "1 号席位 · 正在尝试恢复连接"
     for _, size in ipairs({{1024,576,0.75}, {1920,1080,1}, {3440,1440,1.333333}, {3840,2160,2}}) do
         viewport, dpi, hudNow = {X=size[1],Y=size[2]}, size[3], hudNow+0.3
@@ -875,7 +938,7 @@ do
     end
     function importer:K2_DrawTriangle(_,faces) assert(#faces>0) end
     function importer:EndDrawCanvasToRenderTarget() ends=ends+1 end
-    local testHud = assert(loadfile(scripts.."teammate_umg.lua","bt",e))()("test",colors,seats,options)
+    local testHud = assert(loadfile(scripts.."teammate_umg.lua","bt",e))()("test",colors,seats,options,nil,hudTexture)
     local peer = overlayFactory(testHud, "4", options)
     local edge,plateRaise
     local function sample(rig)
@@ -972,9 +1035,9 @@ do
 end
 
 -- Exercise the native-to-overlay handoff in main.lua, including cold and missing icons.
-screen = newHud("test", colors, seats)
+screen = newHud("test", colors, seats, nil, nil, hudTexture)
 local remote, other = overlayFactory(screen, "3"), overlayFactory(screen, "4")
-local badge = create(hud .. "3", "3")
+local badge = create(hud .. "3", "3", nil, nativeTexture)
 local actor, world, rig = object("Actor"), object("World"), object("Mesh")
 local location, nickname = {X=0, Y=0, Z=0}, "队友"
 local projected, clock = 0, 0
@@ -1044,7 +1107,7 @@ env.io.open = function(path, mode)
     if path:sub(1, #hud) == hud then attempts = attempts + 1; return end
     return savedOpen(path, mode)
 end
-badge, remote = create(hud .. "3", "3", allNames), overlayFactory(screen, "3", allNames)
+badge, remote = create(hud .. "3", "3", allNames, nativeTexture), overlayFactory(screen, "3", allNames)
 screen.clear()
 for i = 0, 119 do
     drawRemote(3 + i / 60, 0, false)

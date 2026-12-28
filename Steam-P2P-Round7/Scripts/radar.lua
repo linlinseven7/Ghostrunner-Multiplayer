@@ -1,5 +1,5 @@
 -- Native minimap uses a 180-unit canvas. Stay inside the flat sides of the hex.
-return function(path)
+return function(path, importTexture)
     local folders = {host="join", join="host", ["3"]="3", ["4"]="4"}
     local markers, panel, worldId, nextFind = {}, nil, nil, 0
     local function valid(o) return o and o:IsValid() end
@@ -15,11 +15,10 @@ return function(path)
         markers, panel, worldId, nextFind = {}, nil, nil, 0
     end
 
-    local function create(world, seat)
+    local function create(world, seat, now)
         local tree = panel.WidgetTree
-        local importer = StaticFindObject("/Script/Engine.Default__KismetRenderingLibrary")
-        local texture = importer:ImportFileAsTexture2D(world, path .. "/Hud/" .. folders[seat] .. "/teammate-radar.png")
-        assert(valid(texture), "Missing radar image for seat " .. seat)
+        local texture = importTexture(world, path .. "/Hud/" .. folders[seat] .. "/teammate-radar.png")
+        if not valid(texture) then return {retryAt=now+1} end
         local image = StaticConstructObject(StaticFindObject("/Script/UMG.Image"), tree, 0, 0, 0, nil, false, false, nil)
         image:SetBrushFromTexture(texture, false)
         image:SetVisibility(3)
@@ -59,8 +58,10 @@ return function(path)
             if pose then dx, dy = pose.x-origin.X, pose.y-origin.Y end
             if pose and dx*dx + dy*dy <= range*range then
                 if not marker or not valid(marker.image) or not valid(marker.slot) then
-                    marker = create(world, seat)
+                    if marker and marker.retryAt and now < marker.retryAt then goto nextSeat end
+                    marker = create(world, seat, now)
                     markers[seat] = marker
+                    if marker.retryAt then goto nextSeat end
                 end
                 local scale = 68 / range
                 marker.slot:SetPosition({X=(dy*c-dx*s)*scale, Y=-(dx*c+dy*s)*scale})
@@ -71,6 +72,7 @@ return function(path)
                 marker.image:SetVisibility(1)
                 marker.shown = false
             end
+            ::nextSeat::
         end
     end
     return {clear=clear, update=update}
