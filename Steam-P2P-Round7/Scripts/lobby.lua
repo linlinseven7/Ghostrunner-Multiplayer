@@ -3007,7 +3007,7 @@ local nativeSettings = dofile(folder.."Scripts/native_settings.lua")(valid, sett
     elseif diagnostics then
         diagnostics.clear()
     end
-end)
+end, reportLobby)
 
 local function pauseVisible()
     if not state.current or transport.loading or transport.chatOpen or not valid(transport.world) then return false end

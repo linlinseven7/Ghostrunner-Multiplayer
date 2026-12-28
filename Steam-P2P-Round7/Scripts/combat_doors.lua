@@ -119,13 +119,23 @@ local function cleared(scan, level, group, package)
     return true
 end
 
+-- The box spans both sides of a holo door. Its local Y axis crosses the
+-- threshold. Measure the exit sign at Close Door, not from the map axes.
+local function side(door, location)
+    if not location then return end
+    local origin, normal = door:K2_GetActorLocation(), door:GetActorRightVector()
+    local distance = (location.X-origin.X)*normal.X + (location.Y-origin.Y)*normal.Y
+        + (location.Z-origin.Z)*normal.Z
+    if math.abs(distance) > 20 then return distance > 0 and 1 or -1 end
+end
+
 return function(shared, report)
-    local hooks, pending, passed, tracked = {}, {}, {}, {}
-    local scope, world, round, code, wasDead, retryAt, attempts, lastScan
+    local hooks, pending, tracked = {}, {}, {}
+    local scope, world, round, code, wasDead, retryAt, attempts, lastScan, pawn
 
     local function clear()
-        scope, world, retryAt, lastScan = nil, nil, nil, nil
-        pending, passed, tracked = {}, {}, {}
+        scope, world, retryAt, lastScan, pawn = nil, nil, nil, nil, nil
+        pending, tracked = {}, {}
     end
 
     local function currentLevel(door)
@@ -142,11 +152,20 @@ return function(shared, report)
         local sub, package = identify(door, level)
         if not sub then return end
         local id = door:GetAddress()
-        -- The exit trigger calls Close Door, then Lock. Don't reopen behind the player.
+        local item = tracked[id]
+        if not item or item.level ~= level:GetAddress() or item.package ~= package then
+            item = {door=door, sub=sub, package=package, level=level:GetAddress()}
+        end
+        -- Close Door is followed by Lock, even while the player is still
+        -- overlapping the box. Keep the crossing until a local respawn.
         if event == "Close Door" then
-            passed[id], pending[id], tracked[id] = true, nil, nil
-        elseif not passed[id] and (event == "Unlock" or arrival[sub]) then
-            local item = {door=door, sub=sub, package=package, locked=event == "Lock"}
+            item.passed, item.respawnAt = true, nil
+            item.exitSide = valid(pawn) and side(door, pawn:K2_GetActorLocation())
+            tracked[id], pending[id] = item, nil
+        elseif item.passed and not item.respawnAt then
+            return
+        elseif event == "Unlock" or arrival[sub] then
+            item.locked, item.waiting = event == "Lock", nil
             pending[id], tracked[id] = item, item
         end
     end
@@ -173,25 +192,38 @@ return function(shared, report)
         end
     end
 
-    local function reconcile(item, frame)
+    local function reconcile(id, item, frame)
         local door = item.door
         local level = currentLevel(door)
-        if not level or door["Door Opened"] ~= false then return end
+        if not level or level:GetAddress() ~= item.level then
+            tracked[id] = nil
+            return
+        end
+        if door["Door Opened"] ~= false then return end
+        if item.passed then
+            if not item.respawnAt or not item.exitSide then return end
+            if side(door, frame.location) ~= -item.exitSide or not valid(door.Box)
+                or not door.Box:IsOverlappingActor(frame.pawn) then
+                -- A checkpoint can put us well before the encounter. Retry
+                -- only on an existing kill scan, never scan for nearby doors.
+                item.waiting, pending[id] = true, item
+                return
+            end
+        end
         local group = arrival[item.sub]
         if group and frame.chapter.mode == "expert" then
             local scan = shared.scan
-            if scan and (scan.scope ~= scope or scan.world ~= world) then scan = nil end
-            local done = cleared(scan, level:GetAddress(), group, item.package)
-            if done == nil then
-                -- Wait for a new snapshot from kills.lua, even during a slow stream.
-                item.waiting = true
-                pending[door:GetAddress()] = item
+            if scan and (scan.scope ~= scope or scan.world ~= world
+                or (item.respawnAt and (not scan.time or scan.time < item.respawnAt))) then scan = nil end
+            if not cleared(scan, item.level, group, item.package) then
+                -- The final replay can arrive after Lock without another event.
+                item.waiting, pending[id] = true, item
+                return
             end
-            if not done then return end
-            if item.locked and door["Door Locked"] == true then
+            if (item.locked or item.passed) and door["Door Locked"] == true then
                 door:Unlock()
                 -- Unlock fires its own callback. Handle its overlap just once below.
-                pending[door:GetAddress()] = nil
+                pending[id] = nil
                 report("[GhostrunnerCoop] Restored encounter unlock " .. item.sub .. "\n")
             end
         end
@@ -218,11 +250,12 @@ return function(shared, report)
         elseif retryAt and frame.now >= retryAt then
             bind(frame.now, frame.chapter.row)
         end
+        pawn = frame.pawn
         if frame.dead then wasDead = true return end
         if wasDead then
             wasDead = false
             for id, item in pairs(tracked) do
-                item.waiting = nil
+                item.waiting, item.respawnAt = nil, frame.now
                 pending[id] = item
             end
         end
@@ -231,7 +264,7 @@ return function(shared, report)
         for id, item in pairs(pending) do
             if not item.waiting or refreshed then
                 pending[id] = nil
-                reconcile(item, frame)
+                reconcile(id, item, frame)
             end
         end
         lastScan = next(pending) and shared.scan or nil

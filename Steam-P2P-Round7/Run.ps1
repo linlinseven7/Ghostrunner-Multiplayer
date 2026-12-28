@@ -12,7 +12,7 @@ $module = 'ue4ss\Mods\GRCSteamCheck'
 $fix11Pending = '.GRC-Fix11-Lobby.pending'
 $loaderFiles = 'ue4ss\UE4SS.dll', 'ue4ss\UE4SS-settings.ini', 'ue4ss\LICENSE', 'dwmapi.dll'
 $moduleFiles = "$module\Scripts\main.lua", "$module\enabled.txt"
-$multiplayerVersion = [version]'1.2'
+$multiplayerVersion = [version]'1.2.1'
 $githubDownload = 'https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/latest'
 $cloudDownload = 'https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd'
 
@@ -801,6 +801,13 @@ function ConvertFrom-UpdateManifest([byte[]]$bytes) {
     $format = '\A(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\z'
     if ($values.latest_version -cnotmatch $format -or $values.minimum_version -cnotmatch $format) { throw '更新版本号无效。' }
     $latest = [version]$values.latest_version
+    # v1.1 和 v1.2 只接受两段版本号。可选补丁号单独传递，旧版仍能检查最低版本。
+    $patch = $root.SelectNodes('latest_patch')
+    if ($patch.Count -gt 0) {
+        if ($patch.Count -ne 1 -or $patch[0].GetAttribute('type') -cne 'string' -or
+            $patch[0].InnerText -cnotmatch '\A[1-9][0-9]*\z') { throw '更新补丁号无效。' }
+        $latest = [version]"$latest.$($patch[0].InnerText)"
+    }
     $minimum = [version]$values.minimum_version
     if ($minimum -gt $latest) { throw '最低版本高于最新版本。' }
 

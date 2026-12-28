@@ -30,6 +30,10 @@ function door.Box:IsOverlappingActor(player)
     return inside
 end
 local context = {get=function() return door end}
+local position = {X=65658, Y=-9460, Z=1590}
+function pawn:K2_GetActorLocation() return position end
+function door:K2_GetActorLocation() return {X=65392, Y=-9452, Z=1487} end
+function door:GetActorRightVector() return {X=-1, Y=0, Z=0} end
 function door:Unlock()
     unlocks = unlocks + 1
     self["Door Locked"] = false
@@ -46,7 +50,7 @@ local function lock()
 end
 
 local room = {connected=true, share=true, code="A", killRound=1}
-local frame = {now=0, address=1, pawn=pawn, level="A", chapter={mode="expert"}}
+local frame = {now=0, address=1, pawn=pawn, location=position, level="A", chapter={mode="expert"}}
 local scan = {scope="A", world=1, enemies={}}
 local shared = {scan=scan}
 local api = dofile(modulePath or "Steam-P2P-Round7/Scripts/combat_doors.lua")(shared, function() end)
@@ -115,6 +119,61 @@ lock()
 tick()
 assert(door["Door Locked"] and unlocks == 2, "reopening the exit behind the player")
 
+local function refresh()
+    shared.scan = {scope="A", world=1, time=frame.now+0.5, enemies=scan.enemies}
+    tick(0.5)
+end
+local function die()
+    frame.dead = true
+    tick()
+    frame.dead = false
+end
+-- 03_01: the door sensor extends to both sides. A reset can leave it locked
+-- without another Lock or Unlock, even with all five kills replayed.
+position.X = 64794
+refresh()
+assert(unlocks == 2, "moving back without a local death")
+die()
+tick()
+assert(unlocks == 2, "pre-death snapshot")
+position.X = 65658
+refresh()
+assert(unlocks == 2, "respawn on exit side")
+position.X = 65392
+refresh()
+assert(unlocks == 2, "ambiguous position on threshold")
+position.X, inside = 64794, false
+refresh()
+assert(unlocks == 2, "respawn outside sensor")
+inside = true
+local key = package .. ":BP_EnemyMeleeSword3_2"
+local entry = scan.enemies[key]
+scan.enemies[key] = nil
+refresh()
+scan.enemies[key] = entry
+enemy.bIsAlive = true
+refresh()
+assert(unlocks == 2 and opens == 1, "missing or surviving enemy")
+enemy.bIsAlive = false
+refresh()
+refresh()
+assert(unlocks == 3 and opens == 2 and fades == 2, "missed unlock after a return to the entry side")
+
+-- Repeat the crossing and reverse the orientation. A Lock during death must
+-- stay pending, but an ordinary respawn must not reopen the door behind us.
+function door:GetActorRightVector() return {X=0, Y=1, Z=0} end
+position.Y = -9000
+hooks["Close Door"](context)
+frame.dead = true
+lock()
+tick()
+frame.dead = false
+refresh()
+assert(unlocks == 3 and opens == 2, "lock replayed on exit side")
+position.Y = -9800
+refresh()
+assert(unlocks == 4 and opens == 3, "second respawn on a rotated door")
+
 -- Ordinary encounter exits may only open after the game itself unlocks them.
 package, name = "/Game/Levels/03_HIGHTECH/03_01/SUB/03_01_SUB5", "BP_Holo_Doors_5"
 room.killRound = 2
@@ -125,12 +184,27 @@ assert(door["Door Locked"])
 frame.dead = true
 door:Unlock()
 tick()
-assert(opens == 1)
+assert(opens == 3)
 frame.dead = false
 tick()
 hooks.Unlock(context)
 tick()
-assert(opens == 2 and fades == 2, "once on respawn")
+assert(opens == 4 and fades == 4, "once on respawn")
+
+position.Y = -9000
+hooks["Close Door"](context)
+lock()
+die()
+position.Y = -9800
+refresh()
+assert(door["Door Locked"] and unlocks == 5 and opens == 4, "ordinary lock needs native unlock")
+position.Y = -9000
+door:Unlock()
+tick()
+assert(opens == 4, "ordinary unlock from behind")
+position.Y = -9800
+refresh()
+assert(opens == 5 and fades == 5 and unlocks == 6, "ordinary exit after native unlock")
 
 for _, field in ipairs({"connected", "share"}) do
     lock()
@@ -139,18 +213,18 @@ for _, field in ipairs({"connected", "share"}) do
     tick()
     room[field] = true
     tick()
-    assert(opens == 2, "stale event after " .. field)
+    assert(opens == 5, "stale event after " .. field)
 end
 name = "BP_Holo_Doors_8"
 lock()
 door:Unlock()
 tick()
-assert(opens == 2, "another door in the same sublevel")
+assert(opens == 5, "another door in the same sublevel")
 name = "BP_Holo_Doors_5"
 door:Unlock()
 frame.chapter.killRun = true
 tick()
 frame.chapter.killRun = false
 tick()
-assert(opens == 2 and fades == 2, "kill run")
-print("Combat doors: arrival, occupied exit, respawn, scope, disconnect and idle PASS")
+assert(opens == 5 and fades == 5, "kill run")
+print("Combat doors: arrival, occupied exit, checkpoint sides, delayed clear, scope, disconnect and idle PASS")

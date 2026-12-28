@@ -1,12 +1,19 @@
-# Ghostrunner Multiplayer v1.2
+# Ghostrunner Multiplayer v1.2.1
 
 《幽灵行者》Steam 版的非官方 **2–4 人联机 Mod**，支持 Windows 64 位。和队友一起挑战经典、专家、跑杀，在关卡里看见彼此，分享击杀进度，标记下一处会合点。
 
-[**下载 Win64 玩家包**](https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/download/v1.2/Ghostrunner-Multiplayer-v1.2-Win64.zip) · [123 云盘](https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd) · [更新记录与源码](https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/tag/v1.2) · QQ 群 **540362042**
+[**下载 Win64 玩家包**](https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/download/v1.2.1/Ghostrunner-Multiplayer-v1.2.1-Win64.zip) · [123 云盘](https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd) · [更新记录与源码](https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/tag/v1.2.1) · QQ 群 **540362042**
 
 ![经典「吸入」虚拟空间里，三位队友站在转盘前，名牌显示各自距离](docs/images/breathe.webp)
 
 *经典「吸入」虚拟空间。使用本机测试数据摆放三名队友，展示四人视角。本文截图均为 3200 × 1800 无损实机画面，点击可查看原图。*
+
+## v1.2.1 更新
+
+- 修复切到「联机」标签后偶尔只显示标题、看不到选项和键位的问题。页面卡在透明状态时会自动恢复，必要时重建设置面板。
+- 修复部分清怪门在玩家通过后关闭，死亡复活到门前却无法再次通过的问题。回到门前时会重新检查开门条件，专家模式的相关战斗还会核对复活后的清怪进度。
+
+**v1.2 和 v1.2.1 可一起联机。** 旧启动器仍显示最新版为 v1.2。遇到上述问题的玩家请手动下载 v1.2.1 玩家包，完整解压到新文件夹后启动。
 
 ## v1.2 更新
 
@@ -19,9 +26,9 @@
 
 ## 第一次联机
 
-**支持 Steam 双版本互联。** 默认公开版（Build `9002517`）和 `killrun` 旧版（Build `6504569`）可以混合组队，也可以同版本组队。所有人都用 v1.2 联机包，启动器自动识别游戏 Build。
+**支持 Steam 双版本互联。** 默认公开版（Build `9002517`）和 `killrun` 旧版（Build `6504569`）可以混合组队，也可以同版本组队。启动器自动识别游戏 Build。
 
-1. 退出游戏，登录各自的 Steam 账号。将 `Ghostrunner-Multiplayer-v1.2-Win64.zip` 完整解压到单独的文件夹。
+1. 退出游戏，登录各自的 Steam 账号。将 `Ghostrunner-Multiplayer-v1.2.1-Win64.zip` 完整解压到单独的文件夹。
 2. 双击 `Play Online.cmd`。使用 DirectX 12 时双击 `Play Online (DX12).cmd`。保留启动窗口，进入主菜单后点最右侧的「联机大厅」。
 3. 房主点「创建房间」，选择模式、起始关卡、人数和可见范围。等队友加入后点「去选关」，进入同一模式和关卡。
 
@@ -89,7 +96,7 @@
 
 ## 源码构建
 
-本仓库和 `Ghostrunner-Multiplayer-v1.2-Source.zip` 提供可编辑源码。原生通信模块的入口是 `steam-pair.cpp`，Lua 逻辑、启动器和运行时资源在 `Steam-P2P-Round7/`。目录名沿用工程布局。源码保留旧入口 `Host.cmd` 和 `Join.cmd` 供兼容性测试。玩家通过大厅创建或加入房间。
+本仓库和 `Ghostrunner-Multiplayer-v1.2.1-Source.zip` 提供可编辑源码。原生通信模块的入口是 `steam-pair.cpp`，Lua 逻辑、启动器和运行时资源在 `Steam-P2P-Round7/`。目录名沿用工程布局。源码保留旧入口 `Host.cmd` 和 `Join.cmd` 供兼容性测试。玩家通过大厅创建或加入房间。
 
 在 Windows x64 上准备以下依赖。
 
@@ -102,7 +109,7 @@
 
 ```powershell
 $headers = 'D:\SDK\Steamworks\public\steam'
-$loader = 'D:\Downloads\Ghostrunner-Multiplayer-v1.2-Win64\loader'
+$loader = 'D:\Downloads\Ghostrunner-Multiplayer-v1.2.1-Win64\loader'
 python -m pip install lupa==2.8
 powershell -NoProfile -ExecutionPolicy Bypass -File .\build.ps1 -SteamHeaders $headers -LoaderDir $loader
 ```
@@ -137,6 +144,6 @@ Get-ChildItem -File -Filter 'check-*.cpp' | ForEach-Object {
 
 ## 许可
 
-原创代码使用 **GPL-3.0-only**，仅适用 GNU GPL 第 3 版。与 Win64 包对应的源码附件为 `Ghostrunner-Multiplayer-v1.2-Source.zip`。
+原创代码使用 **GPL-3.0-only**，仅适用 GNU GPL 第 3 版。与 Win64 包对应的源码附件为 `Ghostrunner-Multiplayer-v1.2.1-Source.zip`。
 
 [许可全文](LICENSE) · [第三方组件与素材说明](THIRD_PARTY_NOTICES.txt) · [UE4SS 许可证](Steam-P2P-Round7/loader/ue4ss/LICENSE)

@@ -69,6 +69,11 @@ $bad = @{
     leadingZero = $json.Replace('1.10', '1.010')
     overflow = $json.Replace('1.10', '1.2147483648')
     reversed = $json.Replace('1.10', '1.1')
+    duplicatePatch = $json.Replace('"latest_version":', '"latest_patch":"1","latest_patch":"2","latest_version":')
+    numericPatch = $json.Replace('"latest_version":', '"latest_patch":1,"latest_version":')
+    emptyPatch = $json.Replace('"latest_version":', '"latest_patch":"","latest_version":')
+    leadingZeroPatch = $json.Replace('"latest_version":', '"latest_patch":"01","latest_version":')
+    overflowPatch = $json.Replace('"latest_version":', '"latest_patch":"2147483648","latest_version":')
     github = $json.Replace('github.com', 'github.com.invalid')
     case = $json.Replace('MHAiVv', 'MHAIVv')
     query = $json.Replace('0tSHd', '0tSHd?redirect=x')
@@ -135,7 +140,7 @@ if ($test.Allowed -or $test.Requests -or $test.Links -or !$test.Text.Contains('�
 
 $test = Test-UpdateMenu current
 if (!$test.Allowed -or $test.Requests -cne 'primary' -or $test.Links -or
-    !$test.Text.Contains('当前版本 v1.2') -or !$test.Text.Contains('最新版本 v1.2')) { throw 'Current version blocked' }
+    !$test.Text.Contains('当前版本 v1.2.1') -or !$test.Text.Contains('最新版本 v1.2.1')) { throw 'Current version blocked' }
 
 $test = Test-UpdateMenu @('offline','optional')
 if (!$test.Allowed -or $test.Requests -cne 'primary,GitHub' -or $test.Links -or
@@ -149,7 +154,7 @@ $test = Test-UpdateMenu required "R`n9`n3`n1`n2`n0`n1`n" -BlockFirstLink
 if ($test.Allowed -or $test.Requests -cne 'primary' -or $test.Links -cne "$githubDownload,$cloudDownload") {
     throw 'Mandatory update bypass or incorrect browser links'
 }
-foreach ($label in '当前版本 v1.2','最新版本 v1.10','联机需要 v1.3','更新1','更新2','[1] GitHub 下载','[2] 123 云盘下载','[3] 加QQ群：540362042，最新版我会放进群文件','加入后打开「群文件」','[0] 退出','无法打开浏览器') {
+foreach ($label in '当前版本 v1.2.1','最新版本 v1.10','联机需要 v1.3','更新1','更新2','[1] GitHub 下载','[2] 123 云盘下载','[3] 加QQ群：540362042，最新版我会放进群文件','加入后打开「群文件」','[0] 退出','无法打开浏览器') {
     if (!$test.Text.Contains($label)) { throw "Missing console output: $label" }
 }
 foreach ($keys in '', "0`nR`n1`n") {
