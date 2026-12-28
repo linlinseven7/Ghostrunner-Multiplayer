@@ -1,11 +1,12 @@
 {
   "latest_version": "1.2",
+  "latest_patch": "1",
   "minimum_version": "1.2",
   "github_url": "https://github.com/linlinseven7/Ghostrunner-Multiplayer/releases/latest",
   "cloud_url": "https://1815367772.share.123pan.cn/123pan/MHAiVv-0tSHd",
   "changelog": [
-    "新增自定义游戏路径和异常退出自动恢复。",
-    "修复大厅按钮消失、聊天无法输入和部分清怪门卡住的问题。",
+    "v1.2.1 修复联机设置页偶尔空白的问题。",
+    "修复清怪后死亡，复活在门前可能卡关的问题。",
     "加QQ群：540362042，最新版我会放进群文件。"
   ]
 }

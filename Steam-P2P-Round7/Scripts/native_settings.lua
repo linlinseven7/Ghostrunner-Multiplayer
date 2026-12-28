@@ -51,7 +51,7 @@ local function updateBindingFlag(view, settings)
     view.panel:AnyOptionChange()
 end
 
-local function syncBindings(view, settings, applied)
+local function syncBindings(view, settings, applied, selected)
     local flag = view.keyFlag
     applied = applied or flag.TmpState ~= view.savedFlag
     if not applied and view.keysDirty and flag.State == flag.TmpState then
@@ -59,7 +59,7 @@ local function syncBindings(view, settings, applied)
         loadBindings(view, settings)
         view.keysDirty = false
     end
-    if not applied and view.panel:GetVisibility() ~= 0 then return false end
+    if not applied and not selected then return false end
 
     -- Apply and a final edit can arrive in one tick. Read all four live
     -- keys before committing, even if another option enabled Apply.
@@ -89,7 +89,8 @@ end
 
 -- Ghostrunner keeps the tab buttons and their navigation panels in SubPanelsList.
 -- Use the base settings panel so native Restore/Apply only visit our rows.
-local function createPanel(window, profile, valid)
+local function createPanel(view, profile, valid)
+    local window = view.window
     local game = window.PanelSubGameplay
     local right = window.RtxtNext:GetParent()
     local top = right:GetParent()
@@ -110,6 +111,7 @@ local function createPanel(window, profile, valid)
         text:SetFont(font)
     end
     local panel = library:Create(pc, panelClass, pc)
+    view.panel = panel
     local box = make(panel.WidgetTree, "VerticalBox")
     panel.WidgetTree.RootWidget = box
     -- Borrow the native fades only. A gameplay panel also resets its hidden
@@ -190,42 +192,49 @@ local function createPanel(window, profile, valid)
         button:SetNavigationTargets(buttons[i-1], nil, buttons[i+1], nil)
     end
 
-    local sample = window.BtnControls
-    local original = sample:GetChildAt(0)
-    local tabClass = sample:GetClass()
-    local tab = StaticConstructObject(tabClass, window.WidgetTree, 0, 0, 0, nil, false, false, nil)
-    local label = make(window.WidgetTree, "TextBlock")
-    tab:SetStyle(window.NormalStyle or sample.WidgetStyle)
-    label:SetFont(original.Font)
-    useChineseFont(label)
-    label:SetColorAndOpacity(original.ColorAndOpacity)
-    label:SetText(FText("联机"))
-    label:SetVisibility(3)
-    tab:SetContent(label)
-    label.Slot:SetHorizontalAlignment(original.Slot.HorizontalAlignment)
-    label.Slot:SetVerticalAlignment(original.Slot.VerticalAlignment)
-    label.Slot:SetPadding(original.Slot.Padding)
+    view.root, view.rows, view.bindings, view.keyFlag = box, rows, bindings, keyFlag
+    view.panels = {game, window.PanelSubVideo, window.PanelSubAudio, window.PanelSubControls, panel}
+    -- The button and its older SizeBox can become detached independently.
+    -- Reuse both when possible so a repair never consumes a second slot.
+    local sample, tab = window.BtnControls, view.tab
+    if not valid(tab) then
+        local original = sample:GetChildAt(0)
+        local tabClass = sample:GetClass()
+        tab = StaticConstructObject(tabClass, window.WidgetTree, 0, 0, 0, nil, false, false, nil)
+        local label = make(window.WidgetTree, "TextBlock")
+        tab:SetStyle(window.NormalStyle or sample.WidgetStyle)
+        label:SetFont(original.Font)
+        useChineseFont(label)
+        label:SetColorAndOpacity(original.ColorAndOpacity)
+        label:SetText(FText("联机"))
+        label:SetVisibility(3)
+        tab:SetContent(label)
+        label.Slot:SetHorizontalAlignment(original.Slot.HorizontalAlignment)
+        label.Slot:SetVerticalAlignment(original.Slot.VerticalAlignment)
+        label.Slot:SetPadding(original.Slot.Padding)
+    end
     local anchor, child = top:GetChildAt(4), tab
     if anchor:GetAddress() ~= sample:GetAddress() then
-        -- The older tab bar uses fixed SizeBoxes. Fit five in the original span.
-        local padding = anchor.Slot.Padding
-        local width = (anchor.WidthOverride*4 - padding.Left - padding.Right)/5
-        for i=1,4 do top:GetChildAt(i):SetWidthOverride(width) end
-        child = make(window.WidgetTree, "SizeBox")
-        child:SetWidthOverride(width)
-        child:SetVisibility(4)
-        child:SetContent(tab)
+        child = view.tabBox
+        if not valid(child) then
+            if not child then
+                local padding = anchor.Slot.Padding
+                view.tabWidth = (anchor.WidthOverride*4 - padding.Left - padding.Right)/5
+            end
+            child = make(window.WidgetTree, "SizeBox")
+            child:SetWidthOverride(view.tabWidth or anchor.WidthOverride)
+            child:SetVisibility(4)
+        end
+        if not child:HasChild(tab) then child:SetContent(tab) end
     end
+    view.tab, view.tabBox = tab, child
+    if top:HasChild(child) then return end
     local tabSlot = top:AddChildToHorizontalBox(child)
     tabSlot:SetSize(anchor.Slot.Size)
     tabSlot:SetPadding(anchor.Slot.Padding)
     local align = right.Slot.HorizontalAlignment
     right:RemoveFromParent()
     top:AddChildToHorizontalBox(right):SetHorizontalAlignment(align)
-    window.SubPanelsList[5] = {Button=tab, Panel=panel, Parent=window}
-    local panels = {game, window.PanelSubVideo, window.PanelSubAudio, window.PanelSubControls, panel}
-    return {window=window, panel=panel, tab=tab, rows=rows, panels=panels,
-        bindings=bindings, keyFlag=keyFlag}
 end
 
 local function setValues(view, values, committed)
@@ -244,11 +253,127 @@ local function setValues(view, values, committed)
     end
 end
 
-return function(valid, settings, profile, onSaved)
+return function(valid, settings, profile, onSaved, report)
     local ui = {open=false}
-    local view, window, popup
+    local view, window, popup, openOnFifth
     local nextFind = 0
-    local failedWindow
+    local retryAt, nextLog = 0, {}
+    report = report or print
+
+    local function diagnostic(event, detail)
+        local now = os.clock()
+        if now < (nextLog[event] or 0) then return end
+        nextLog[event] = now + 2
+        report("[NativeSettings] "..event.." "..detail)
+    end
+
+    local function same(a, b)
+        return valid(a) and valid(b) and a:GetAddress() == b:GetAddress()
+    end
+
+    local function attached()
+        return view and same(view.window, window)
+    end
+
+    local function controlProblem()
+        if not valid(view.keyFlag) then return "key-flag" end
+        for _, row in ipairs(view.rows) do
+            if not valid(row.widget) then return "option" end
+        end
+        for _, row in ipairs(view.bindings) do
+            if not valid(row.widget) then return "binding" end
+        end
+    end
+
+    local function panelProblem()
+        if not valid(view.panel) then return "panel" end
+        local tree = view.panel.WidgetTree
+        if not valid(tree) or not same(tree.RootWidget, view.root) then return "root" end
+        if not same(view.panel:GetParent(), window.PanelSubGameplay:GetParent()) then return "canvas" end
+        if view.root:GetChildrenCount() ~= #view.rows+#view.bindings+1 then
+            return "rows"
+        end
+        if not valid(view.tab) or not valid(view.tab:GetParent()) or not valid(view.tabBox)
+            or not same(view.tabBox:GetParent(), window.RtxtNext:GetParent():GetParent()) then
+            return "tab"
+        end
+        local list = window.SubPanelsList
+        if #list < 5 or not same(list[5].Panel, view.panel) or not same(list[5].Button, view.tab) then
+            return "registration"
+        end
+        return controlProblem()
+    end
+
+    -- A repair can coincide with native Apply/Undo. Preserve both state
+    -- columns and the last observed preview if a widget is already gone.
+    local function restorePreview(new)
+        for i, row in ipairs(view.rows) do
+            local target = new.rows[i].widget
+            if valid(row.widget) then
+                target:SetState(row.widget.TmpState, true, true)
+                target:SetState(row.widget.State, true, false)
+            elseif row.preview ~= nil then
+                target:SetState(row.preview, true, false)
+            end
+        end
+        for i, row in ipairs(view.bindings) do
+            local target = new.bindings[i]
+            for _, slot in ipairs({"Prime", "Alt"}) do
+                target[slot] = row[slot]
+                local key = valid(row.widget) and row.widget["Binding"..slot.."Key"].KeyName:ToString() or row[slot]
+                displayKey(target.widget, slot, key)
+            end
+        end
+        if valid(view.keyFlag) then
+            new.savedFlag, new.keysDirty = view.savedFlag, view.keysDirty
+            new.keyFlag:SetState(view.keyFlag.TmpState, true, true)
+            new.keyFlag:SetState(view.keyFlag.State, true, false)
+        else
+            updateBindingFlag(new, settings)
+        end
+        new.pending = view.pending
+        if view.current == 5 then
+            if not same(view.tab, new.tab) then new.tab:SetStyle(window.ActiveStyle) end
+            new.panel:SetVisibility(0)
+            new.panel:SetRenderOpacity(1)
+            new.root:SetRenderOpacity(1)
+            new.current = 5
+        end
+    end
+
+    local function install(reason)
+        if os.clock() < retryAt then return false end
+        local previous = attached() and view
+        local new = {window=window, tab=previous and previous.tab, tabBox=previous and previous.tabBox}
+        local ok, err = pcall(function()
+            createPanel(new, profile, valid)
+            setValues(new, settings, true)
+            if previous and ui.open then restorePreview(new) end
+            window.SubPanelsList[5] = {Button=new.tab, Panel=new.panel, Parent=window}
+        end)
+        if not ok then
+            if valid(new.panel) then new.panel:RemoveFromParent() end
+            if valid(new.tabBox) and not same(new.tabBox, previous and previous.tabBox) then
+                new.tabBox:RemoveFromParent()
+            elseif valid(new.tab) and not same(new.tab, previous and previous.tab) then
+                new.tab:RemoveFromParent()
+            end
+            retryAt = os.clock()+1
+            diagnostic("build-failed", reason.." "..tostring(err))
+            return false
+        end
+        -- Only resize the stock buttons after the fifth entry is installed.
+        -- Failed construction can then be retried at the original width.
+        if new.tabWidth then
+            local bar = new.tabBox:GetParent()
+            for i=1,4 do bar:GetChildAt(i):SetWidthOverride(new.tabWidth) end
+        end
+        if previous and valid(previous.panel) then previous.panel:RemoveFromParent() end
+        view = new
+        retryAt = previous and os.clock()+1 or 0
+        diagnostic(previous and "rebuild" or "create", reason.." rows="..#view.rows.." keys="..#view.bindings)
+        return true
+    end
 
     local function blocked()
         return not window.CanvasGroups:IsVisible() or not window:GetIsEnabled()
@@ -257,47 +382,107 @@ return function(valid, settings, profile, onSaved)
             or (valid(popup) and popup:IsVisible())
     end
 
-    -- Only NextTab/PrevTab update the native active index for an added tab.
-    -- From Video/Audio, advance past Controls in the same game-thread tick.
-    -- The native save prompt can defer that step, so suppress its content
-    -- until the game accepts or discards the pending changes.
-    local function updateTransition()
-        if window:GetVisibility() ~= 0 then
-            view.pending = false
+    local function brush(style)
+        local normal = style and style.Normal
+        return normal and normal.ResourceObject
+    end
+
+    local function activePage()
+        -- The game switches the Normal brush when it selects a tab. The
+        -- panel being hidden can still be visible on the very same frame.
+        local active, normal = brush(window.ActiveStyle), brush(window.NormalStyle)
+        if valid(active) and valid(normal) and not same(active, normal) then
+            if valid(view.tab) and same(active, brush(view.tab.WidgetStyle)) then return 5, "style" end
+            local list = window.SubPanelsList
+            for i=1,math.min(4, #list) do
+                local button = list[i].Button
+                if valid(button) and same(active, brush(button.WidgetStyle)) then return i, "style" end
+            end
+        end
+        -- Some styles have no distinct resources. Prefer an interactive
+        -- page over a non-interactive outgoing fade in that case.
+        local visible, fading
+        for index, page in ipairs(view.panels) do
+            local mode = valid(page) and page:GetVisibility()
+            if mode == 0 then visible = index
+            elseif mode == 3 or mode == 4 then fading = index end
+        end
+        return visible or fading, "visibility"
+    end
+
+    local function checkOpacity()
+        local panel, root = view.panel, view.root
+        local opacity = panel:GetRenderOpacity()
+        if not root:IsVisible() or root:GetRenderOpacity() < 0.999 then
+            diagnostic("root-opacity", "tab=5 root="..root:GetRenderOpacity().." panel="..opacity)
+            if not root:IsVisible() then root:SetVisibility(4) end
+            root:SetRenderOpacity(1)
+        end
+        if panel:IsVisible() and opacity >= 0.999 and root:IsVisible() and root:GetRenderOpacity() >= 0.999 then
+            view.lastOpacity = nil
             return
         end
+        -- Native fades own the outer widget. Restart the grace period on
+        -- every frame of progress, including a slow first frame.
+        if opacity ~= view.lastOpacity then
+            view.lastOpacity, view.stalledAt = opacity, os.clock()+0.35
+        elseif os.clock() >= view.stalledAt then
+            diagnostic("panel-opacity", "tab=5 visibility="..panel:GetVisibility().." opacity="..opacity)
+            if not panel:IsVisible() then panel:SetVisibility(0) end
+            panel:SetRenderOpacity(1)
+            if not panel:IsVisible() or panel:GetRenderOpacity() < 0.999
+                or not root:IsVisible() or root:GetRenderOpacity() < 0.999 then
+                install("stuck-opacity")
+            end
+        end
+    end
+
+    -- Only NextTab/PrevTab update the native active index for an added tab.
+    -- From Video/Audio, advance past Controls unless a save prompt intervenes.
+    local function updateTransition()
         if not window.CanvasGroups:IsVisible() then return end
+        local active, source = activePage()
         if view.pending then
-            if window.PanelSubControls:GetVisibility() == 0 then
+            if active == 4 then
                 view.pending = false
                 window:NextTab()
+                active, source = activePage()
             elseif not (valid(popup) and popup:IsVisible()) then
                 -- Cancelling the discard prompt keeps the original tab active.
                 view.pending = false
             end
         end
-        -- Native transitions animate the outer panel, including restoring its
-        -- opacity after HideInstant. Only expose the selected content during
-        -- this animation, leaving the tab bar and native fades untouched.
-        for _, selected in ipairs(view.panels) do
-            if selected:GetVisibility() == 0 then
-                if view.current == selected then return end
-                view.current = selected
-                for _, page in ipairs(view.panels) do
-                    page.WidgetTree.RootWidget:SetRenderOpacity(page == selected and 1 or 0)
-                end
-                return
+        if not active then return end
+        if active ~= view.current then
+            view.current, view.lastOpacity = active, nil
+            for index, page in ipairs(view.panels) do
+                page.WidgetTree.RootWidget:SetRenderOpacity(index == active and 1 or 0)
+            end
+            if active == 5 then
+                diagnostic("selected", "tab=5 source="..source.." visibility="..view.panel:GetVisibility()
+                    .." opacity="..view.panel:GetRenderOpacity().." root="..view.root:GetRenderOpacity())
+            end
+        end
+        if active == 5 and not blocked() then
+            -- Both sections have a permanent first row, even while their
+            -- controls are disabled. A collapsed list still has all children.
+            if not view.rows[1].widget:IsVisible() and not view.bindings[1].widget:IsVisible() then
+                install("hidden-rows")
+            else
+                checkOpacity()
             end
         end
     end
 
     local function selectTab()
-        if view.panel:GetVisibility() == 0 or view.pending then return end
-        if window.PanelSubControls:GetVisibility() == 0 then
+        local active = activePage()
+        if active == 5 or view.pending then return end
+        diagnostic("request", "from="..tostring(active))
+        if active == 4 then
             window:NextTab()
-        elseif window.PanelSubGameplay:GetVisibility() == 0 then
+        elseif active == 1 then
             window:PrevTab()
-        elseif window.PanelSubVideo:GetVisibility() == 0 or window.PanelSubAudio:GetVisibility() == 0 then
+        elseif active == 2 or active == 3 then
             view.pending = true
             window:Controls()
         end
@@ -314,14 +499,9 @@ return function(valid, settings, profile, onSaved)
         end
     end
 
-    local function attached()
-        return view and valid(view.panel) and valid(view.window) and view.window:GetAddress() == window:GetAddress()
-    end
-
     function ui.available()
         if not valid(window) or not window:IsInViewport() then window = current("BP_PanelSettings_C") end
         if not valid(window) or not valid(window.PanelSubGameplay) then return false end
-        if valid(failedWindow) and failedWindow:GetAddress() == window:GetAddress() then return false end
         if attached() then return true end
         if #window.SubPanelsList ~= 4 or not valid(window.BtnControls) or not valid(window.RtxtNext) then return false end
         local right = window.RtxtNext:GetParent()
@@ -333,10 +513,10 @@ return function(valid, settings, profile, onSaved)
     end
 
     function ui.input(action)
-        if not ui.open or not valid(window) or window:GetVisibility() ~= 0 or blocked() then return end
+        if not ui.open or not valid(window) or window:GetVisibility() ~= 0 or blocked() or panelProblem() then return end
         if action == "click" then
             if view.tab:IsHovered() then selectTab() end
-        elseif view.panel:GetVisibility() == 0 and (action == "next" or action == "prev") then
+        elseif activePage() == 5 and (action == "next" or action == "prev") then
             local key = action == "next" and "outline" or "animation"
             for _, row in ipairs(view.rows) do
                 if row.key == key then
@@ -350,7 +530,7 @@ return function(valid, settings, profile, onSaved)
     RegisterHook("/Script/Ghostrunner.PanelPromptsButton:OnClick", function(context)
         if not ui.open or not valid(window) or window:GetVisibility() ~= 0 then return end
         local prompt = context:get():GetFName():ToString()
-        if prompt == "Prompt_2" and view.panel:GetVisibility() == 0 and not blocked() then
+        if prompt == "Prompt_2" and not blocked() and not panelProblem() and activePage() == 5 then
             setValues(view, profile.defaults, false)
             updateBindingFlag(view, settings)
             window:OnOptionChange()
@@ -359,14 +539,15 @@ return function(valid, settings, profile, onSaved)
 
     -- State is the live preview. The game copies it to TmpState only on Apply
     -- or confirmation, and restores State from TmpState on cancellation.
-    local function sync()
+    local function sync(selected)
         local changed, dirty = false, false
         for _, row in ipairs(view.rows) do
             local w = row.widget
             if row.values[w.TmpState+1] ~= settings[row.key] then changed = true end
-            if w.State ~= w.TmpState then dirty = true end
+            row.preview = w.State
+            if row.preview ~= w.TmpState then dirty = true end
         end
-        if syncBindings(view, settings, changed) then
+        if syncBindings(view, settings, changed, selected) then
             local candidate = {}
             for _, row in ipairs(view.rows) do candidate[row.key] = row.values[row.widget.TmpState+1] end
             for _, row in ipairs(view.bindings) do
@@ -381,7 +562,6 @@ return function(valid, settings, profile, onSaved)
             onSaved(ok)
         end
         dirty = dirty or view.keysDirty
-        local selected = view.panel:GetVisibility() == 0
         if selected and not valid(view.panel.CurrOption) then
             view.rows[1].widget.BtnOption:Select(false)
         end
@@ -394,50 +574,64 @@ return function(valid, settings, profile, onSaved)
 
     function ui.update()
         if not valid(window) or not window:IsInViewport() then
+            if window then openOnFifth = false end
             ui.open = false
             if os.clock() < nextFind then return end
             nextFind = os.clock()+1
             if not ui.available() then return end
         end
         -- Apply and a tab/Back action can both land between two UI ticks.
-        if ui.open then
-            updateTransition()
-            sync()
-        end
-        -- The window is still rendered during the closing animation, but no longer accepts input.
+        -- Closing windows may still be painted but no longer accept input.
         if window:GetVisibility() ~= 0 then
-            ui.open = false
+            -- Back can already have detached the root while the native
+            -- option controls still hold the values just committed by Apply.
+            if ui.open and attached() and not controlProblem() then sync(false) end
+            ui.open, openOnFifth, retryAt = false, false, 0
             return
         end
-        if not ui.open then
-            if not ui.available() then return end
-            if not attached() then
-                local ok, result = pcall(createPanel, window, profile, valid)
-                if not ok then
-                    failedWindow = window
-                    print("[GRC Lobby] Native settings: "..tostring(result).."\n")
-                    return
+        if not ui.open and not ui.available() then return end
+        local hasView = attached()
+        local reason
+        if hasView then reason = panelProblem() else reason = "open" end
+        if reason then
+            if hasView then
+                -- A reopened window may still have transparent stock pages.
+                -- Release the selected page even while a repair is backing off.
+                view.current = activePage() or view.current
+                if view.current and view.current ~= 5 then
+                    local page = view.panels[view.current]
+                    local tree = valid(page) and page.WidgetTree
+                    if valid(tree) and valid(tree.RootWidget) then tree.RootWidget:SetRenderOpacity(1) end
                 end
-                view = result
+                if ui.open and blocked() then return end
             end
-            popup = current("BP_PanelMessage_C")
+            if not install(reason) then return end
+        elseif not ui.open then
             setValues(view, settings, true)
-            view.dirty, view.selected, view.current, ui.open = false, false, nil, true
-            updateTransition()
         end
+        if not ui.open then
+            popup = current("BP_PanelMessage_C")
+            view.dirty, view.selected, view.current, view.pending = false, false, nil, false
+            ui.open = true
+        end
+        updateTransition()
+        if openOnFifth and view.current and not blocked() then
+            selectTab()
+            openOnFifth = view.current ~= 5 and not view.pending and not blocked()
+        end
+        sync(view.current == 5)
     end
 
     function ui.show(owner)
         owner:Settings()
-        ui.update()
-        if ui.open then
-            selectTab()
-            sync()
-        end
+        openOnFifth = true
+        -- Some openings become visible on the next UI tick. A hidden window
+        -- here is still opening, not a Back action that cancels the request.
+        if not valid(window) or window:GetVisibility() == 0 then ui.update() end
     end
 
     function ui.reset()
-        ui.open, window, popup, nextFind = false, nil, nil, 0
+        ui.open, openOnFifth, window, popup, nextFind, retryAt = false, false, nil, nil, 0, 0
     end
 
     return ui

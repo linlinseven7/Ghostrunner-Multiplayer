@@ -1154,7 +1154,7 @@ local function step()
     end
 end
 
-report("[GhostrunnerCoop] Steam v1.2 gameplay ready (40 Hz, adaptive 65-140 ms)\n")
+report("[GhostrunnerCoop] Steam v1.2.1 gameplay ready (40 Hz, adaptive 65-140 ms)\n")
 report("[GhostrunnerCoop] EngineTick available " .. tostring(not not frameAvailable) .. ", motion=" .. motionMode .. ", diagnostics=" .. tostring(trial) .. "\n")
 
 local lastError

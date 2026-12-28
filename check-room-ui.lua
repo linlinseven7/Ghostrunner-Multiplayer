@@ -1249,7 +1249,9 @@ local function bindChat(name)
     local candidate={}
     for key,value in pairs(config) do candidate[key]=value end
     candidate.chatKey=name
-    assert(upvalue(upvalue(update,"nativeSettings").update,"profile").apply(candidate))
+    local native=upvalue(update,"nativeSettings")
+    local sync=upvalue(native.update,"sync")
+    assert(upvalue(sync,"profile").apply(candidate))
 end
 local shortcuts=upvalue(tick,"shortcuts")
 for _,letter in ipairs({"U","T"}) do
@@ -2026,3 +2028,307 @@ for _,tags in ipairs({"timeball|countdown|","countdown|panel|","timeball|timebal
 end
 print("Room rules PASS: mode grids, hidden inputs, saved choices, countdown/timeballs, ordered tags, legacy rooms, temporary mode changes, stale selections")
 print("Room UI PASS: browse, switch, password, stale room, follow, Build, local unlock, native modes, roster and leave")
+
+-- Exercise the real settings widget builder on both native tab bar layouts.
+local function checkNativeSettings(legacy)
+    local clock, logs, restore, hovered, failBuild = 0, {}
+    local m = {}
+    local mt = {__index=function(obj, key) return m[key] or meta.__index(obj, key) end}
+    local function node(fields)
+        local w = widget(fields)
+        w.children = {}
+        return setmetatable(w, mt)
+    end
+    function m:IsValid() return not self.invalid end
+    function m:IsVisible() return self.visibility~=1 and self.visibility~=2 end
+    function m:SetStyle(style) self.WidgetStyle=style end
+    function m:GetClass() return self end
+    function m:GetParent() return self.parent end
+    function m:GetChildAt(i) return self.children[i+1] end
+    function m:GetChildrenCount() return #self.children end
+    function m:GetChildIndex(child)
+        for i,w in ipairs(self.children) do if w==child then return i-1 end end
+        return -1
+    end
+    function m:IsA() return self.WidthOverride~=nil end
+    function m:HasChild(w) return w.parent==self end
+    function m:IsHovered() return self==hovered end
+    function m:GetRenderOpacity() return self.opacity or 1 end
+    function m:SetRenderOpacity(value) if not self.stuck then self.opacity=value end end
+    function m:SetWidthOverride(value) self.WidthOverride=value end
+    function m:SetState(value, _, commit)
+        if failBuild then error("injected initialization failure") end
+        self.State=value
+        if commit then self.TmpState=value end
+    end
+    function m:SetStateAndPlaySound(value) self.State=value end
+    function m:HideInstant() self.visibility,self.opacity=1,0 end
+    function m:Key_GetDisplayName(key) return key.KeyName:ToString() end
+    function m:Create()
+        return node({WidgetTree=node(),BtnOption=node(),TxtTitle=node(),TxtOption=node(),
+            TxtOptionOne=node(),TxtOptionTwo=node(),TxtPrime=node(),TxtAlt=node(),
+            TextColorNone={},TextColorNormal={}})
+    end
+    function m:AddChild(child)
+        self.children[#self.children+1]=child
+        child.parent,child.Slot=self,node({Padding={Left=0,Right=0}})
+        return child.Slot
+    end
+    function m:RemoveFromParent()
+        if self.parent then
+            table.remove(self.parent.children,self.parent:GetChildIndex(self)+1)
+            self.parent=nil
+        end
+    end
+    m.AddChildToCanvas,m.AddChildToHorizontalBox=m.AddChild,m.AddChild
+    m.AddChildToVerticalBox,m.SetContent=m.AddChild,m.AddChild
+    m.GetAnchors,m.GetOffsets,m.Init,m.UpdateOptions=noop,noop,noop,noop
+    m.LoadBindings,m.AnyOptionChange,m.OnOptionChange=noop,noop,noop
+
+    local bar,canvas,right,dialog=node(),node(),node(),node({visibility=1})
+    local win=node({CanvasGroups=canvas,PanelKeyBinding=node({visibility=1}),WidgetTree=node(),
+        PanelSubKeyBindings=node({KeySelectorList={},OptAttack=node()}),SubPanelsList={},RtxtNext=node()})
+    bar:AddChild(node())
+    for i,name in ipairs({"Gameplay","Video","Audio","Controls"}) do
+        local page=node({WidgetTree=node({RootWidget=node()}),OptSubtitles=node(),OptLanguage=node()})
+        canvas:AddChild(page)
+        local btn=node()
+        btn:AddChild(node())
+        if legacy then
+            local size=node({WidthOverride=100})
+            size:AddChild(btn)
+            bar:AddChild(size)
+        else
+            bar:AddChild(btn)
+        end
+        win["PanelSub"..name],win["Btn"..name]=page,btn
+        win.SubPanelsList[i]={Panel=page,Button=btn,Parent=win}
+    end
+    bar:AddChild(right)
+    right:AddChild(win.RtxtNext)
+    win.ActiveStyle={Normal={ResourceObject=node()}}
+    win.NormalStyle={Normal={ResourceObject=node()}}
+    local function selectPage(index)
+        win.ActiveIndex=index-1
+        for i,entry in ipairs(win.SubPanelsList) do
+            entry.Button:SetStyle(i==index and win.ActiveStyle or win.NormalStyle)
+            entry.Panel.visibility=i==index and 0 or 1
+            entry.Panel.opacity=i==index and 1 or 0
+        end
+    end
+    function win:PrevTab() selectPage((self.ActiveIndex-1)%5+1) end
+    function win:NextTab() selectPage((self.ActiveIndex+1)%5+1) end
+    function win:Controls()
+        if self.prompt then dialog.visibility=0 else selectPage(4) end
+    end
+    local sandbox=setmetatable({
+        StaticConstructObject=function() return node() end, StaticFindObject=function() return node() end,
+        FString=function(v) return v end, os={clock=function() return clock end},
+        RegisterHook=function(_,fn) restore=fn end,
+        FindFirstOf=function(kind) return kind=="BP_PanelSettings_C" and win or dialog end,
+    },{__index=env})
+    local live,_,profile=preferences("native-ui-"..tostring(legacy))
+    local make=assert(loadfile(scriptRoot.."native_settings.lua","t",sandbox))()
+    local ui=make(function(w) return w and w:IsValid() end,live,profile,function(ok) assert(ok) end,
+        function(s) logs[#logs+1]=s end)
+    local owner={Settings=function() win.visibility=0 selectPage(1) end}
+    failBuild=true
+    ui.show(owner)
+    assert(not ui.open and #win.SubPanelsList==4 and #bar.children==6 and #canvas.children==4)
+    if legacy then assert(bar:GetChildAt(1).WidthOverride==100,"failed build resized stock buttons") end
+    failBuild=false
+    clock=clock+1.1
+    ui.update()
+    assert(ui.open and #win.SubPanelsList==5 and win.ActiveIndex==4,"lobby retry stopped on the first tab")
+    selectPage(1)
+    ui.update()
+    local tab=win.SubPanelsList[5].Button
+    local function panel5() return win.SubPanelsList[5].Panel end
+    local function root() return panel5().WidgetTree.RootWidget end
+    root().visibility=4
+    hovered=tab
+    ui.input("click")
+    assert(win.ActiveIndex==4 and root():GetRenderOpacity()==1)
+    win.PanelSubGameplay.visibility=0
+    ui.update()
+    assert(root().opacity==1 and win.PanelSubGameplay.WidgetTree.RootWidget.opacity==0,"overlap hid selected tab")
+    for _,mode in ipairs({3,4}) do
+        panel5().visibility=mode
+        root().opacity=0
+        ui.update()
+        assert(root().opacity==1 and root().visibility==4,"renderable fifth tab stayed transparent")
+    end
+    selectPage(5)
+    panel5().opacity=0
+    ui.update()
+    assert(panel5().opacity==0,"native fade interrupted")
+    clock=clock+0.15
+    panel5().opacity=0.45
+    ui.update()
+    assert(panel5().opacity==0.45)
+    clock=clock+0.8
+    ui.update()
+    assert(panel5().opacity==1,"stalled outer fade")
+    ui.input("next")
+    local chat=root():GetChildAt(#profile.options)
+    chat.BindingPrimeKey={KeyName=text("T")}
+    ui.update()
+    local old=panel5()
+    table.remove(root().children,1)
+    clock=clock+1
+    ui.update()
+    assert(panel5()~=old and not old.parent and panel5().parent==canvas and root().opacity==1)
+    assert(#win.SubPanelsList==5 and win.SubPanelsList[5].Button==tab and #bar.children==7 and #canvas.children==5)
+    if legacy then assert(bar:GetChildAt(1).WidthOverride==80) end
+    local rows=panel5().OptionList
+    assert(rows[7].State==1 and rows[7].TmpState==0 and not live.outline and live.chatKey=="U")
+    for _,w in ipairs(rows) do w.TmpState=w.State end
+    ui.update()
+    assert(live.outline and live.chatKey=="T","rebuild lost key or option changes")
+    restore({get=function() return node({name="Prompt_2"}) end})
+    assert(rows[7].State==0)
+    for _,w in ipairs(rows) do w.State=w.TmpState end
+    ui.update()
+    assert(live.outline and root():GetChildAt(#profile.options).BindingPrimeKey.KeyName:ToString()=="T")
+    selectPage(2)
+    panel5().visibility=3
+    ui.update()
+    assert(win.PanelSubVideo.WidgetTree.RootWidget.opacity==1 and root().opacity==0)
+    win.prompt=true
+    ui.input("click")
+    ui.update()
+    assert(win.ActiveIndex==1 and dialog:IsVisible())
+    dialog.visibility=1
+    ui.update()
+    assert(win.ActiveIndex==1)
+    win.prompt=false
+    ui.input("click")
+    assert(win.ActiveIndex==4 and root().opacity==1)
+    win:NextTab()
+    ui.update()
+    assert(win.ActiveIndex==0 and win.PanelSubGameplay.WidgetTree.RootWidget.opacity==1)
+    win:PrevTab()
+    ui.update()
+    assert(root().opacity==1)
+    local count=#logs
+    for i=1,60 do
+        root().opacity=0
+        ui.update()
+    end
+    local messages=table.concat(logs)
+    assert(#logs-count<=2 and messages:find("rebuild") and messages:find("opacity"))
+    assert(messages:find("[NativeSettings] selected tab=5 source=style",1,true))
+    local resource=win.ActiveStyle.Normal.ResourceObject
+    win.ActiveStyle.Normal.ResourceObject=win.NormalStyle.Normal.ResourceObject
+    selectPage(4)
+    panel5().visibility=3
+    ui.update()
+    assert(root().opacity==0 and win.PanelSubControls.WidgetTree.RootWidget.opacity==1)
+    win.ActiveStyle.Normal.ResourceObject=nil
+    selectPage(5)
+    panel5().visibility=4
+    ui.update()
+    assert(root().opacity==1)
+    win.ActiveStyle.Normal.ResourceObject=resource
+
+    -- A failed opacity setter must lead to a fresh panel. Defer rebuilding
+    -- during key capture, then roll back a failed build and retry once.
+    old=panel5()
+    root().opacity,root().stuck=0,true
+    clock=clock+1.1
+    ui.update()
+    clock=clock+0.8
+    ui.update()
+    assert(panel5()~=old and root().opacity==1)
+    old=panel5()
+    win.PanelKeyBinding.visibility=0
+    old.WidgetTree.RootWidget=nil
+    clock=clock+1.1
+    ui.update()
+    assert(panel5()==old)
+    win.PanelKeyBinding.visibility=1
+    failBuild=true
+    ui.update()
+    assert(panel5()==old and #canvas.children==5 and #bar.children==7)
+    failBuild=false
+    ui.update()
+    assert(panel5()==old,"failed rebuild retried without backoff")
+    selectPage(2)
+    ui.update()
+    assert(win.PanelSubVideo.WidgetTree.RootWidget.opacity==1,"rebuild backoff hid a stock tab")
+    clock=clock+1.1
+    ui.update()
+    assert(panel5()~=old and win.SubPanelsList[5].Button==tab and not panel5():IsVisible())
+    selectPage(5)
+    ui.update()
+    ui.input("prev")
+    for _,w in ipairs(panel5().OptionList) do w.TmpState=w.State end
+    root():GetChildAt(#profile.options).BindingPrimeKey={KeyName=text("Y")}
+    panel5().WidgetTree.RootWidget=nil
+    win.visibility=3
+    ui.update()
+    assert(not ui.open and live.animation==3 and live.chatKey=="Y","lost Apply during Back")
+    ui.show(owner)
+    assert(ui.open and win.ActiveIndex==4 and root().opacity==1 and #bar.children==7)
+    assert(root():GetChildAt(#profile.options).BindingPrimeKey.KeyName:ToString()=="Y")
+
+    local holder=bar:GetChildAt(5)
+    tab:RemoveFromParent()
+    tab.invalid=true
+    clock=clock+1.1
+    failBuild=true
+    ui.update()
+    failBuild=false
+    clock=clock+1.1
+    ui.update()
+    local replacement=win.SubPanelsList[5].Button
+    assert(replacement~=tab and replacement.WidgetStyle==win.ActiveStyle and #bar.children==7)
+    if legacy then
+        assert(bar:GetChildAt(5)==holder and holder:GetChildAt(0)==replacement and #holder.children==1)
+        assert(bar:GetChildAt(1).WidthOverride==80,"lost button shrank stock tabs a second time")
+    end
+
+    local container=bar:GetChildAt(5)
+    container:RemoveFromParent()
+    clock=clock+1.1
+    ui.update()
+    assert(bar:GetChildAt(5)==container and #bar.children==7 and win.SubPanelsList[5].Button==replacement,
+        "detached tab container was not restored")
+    if legacy then assert(bar:GetChildAt(1).WidthOverride==80) end
+
+    -- Closing while a lobby request is waiting must cancel the automatic jump.
+    win.visibility=3
+    ui.update()
+    panel5().WidgetTree.RootWidget=nil
+    failBuild=true
+    ui.show(owner)
+    assert(win.PanelSubGameplay.WidgetTree.RootWidget.opacity==1,"reopen hid Gameplay during failed rebuild")
+    selectPage(2)
+    clock=clock+0.4
+    ui.update()
+    assert(win.PanelSubVideo.WidgetTree.RootWidget.opacity==1,"reopen backoff hid Video")
+    win.visibility=3
+    ui.update()
+    failBuild=false
+    clock=clock+1.1
+    owner:Settings()
+    ui.update()
+    assert(ui.open and win.ActiveIndex==0,"cancelled lobby request leaked into the next visit")
+
+    win.visibility=1
+    ui.update()
+    ui.show({Settings=noop})
+    owner:Settings()
+    ui.update()
+    assert(ui.open and win.ActiveIndex==4,"late window missed lobby selection")
+    clock=clock+1.1
+    old=panel5()
+    for index=0,#profile.options+#profile.bindings-1 do
+        root():GetChildAt(index).visibility=1
+    end
+    ui.update()
+    assert(panel5()~=old and root():GetChildAt(0):IsVisible(),"empty list did not recover")
+end
+checkNativeSettings(false)
+checkNativeSettings(true)
+print("Native settings PASS: both tab bars, overlapping pages, fades, rebuild failures, retries, keys, apply/undo and navigation")
